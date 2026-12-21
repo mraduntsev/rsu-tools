@@ -1,0 +1,13 @@
+[package]
+name = "rsu-extremes"
+description = "Governing values of the six forces and the summary of their columns"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rsu-model = { workspace = true }
+
+[lints]
+workspace = true

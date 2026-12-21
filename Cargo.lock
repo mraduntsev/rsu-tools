@@ -1786,6 +1786,13 @@ name = "rsu-core"
 version = "0.1.0"
 
 [[package]]
+name = "rsu-extremes"
+version = "0.1.0"
+dependencies = [
+ "rsu-model",
+]
+
+[[package]]
 name = "rsu-model"
 version = "0.1.0"
 
@@ -1804,6 +1811,8 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "rsu-core",
+ "rsu-extremes",
+ "rsu-model",
  "rsu-xlsx",
 ]
 

@@ -30,6 +30,12 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         data: PathBuf,
     },
+    /// Print the governing values of a folder and the summary of the columns.
+    Extremes {
+        /// Folder that holds the workbooks of the governing combinations.
+        #[arg(long, value_name = "DIR")]
+        data: PathBuf,
+    },
     /// Print the version.
     Version,
 }
@@ -41,6 +47,13 @@ fn main() {
             Ok(()) => {}
             Err(message) => {
                 eprintln!("read: {message}");
+                std::process::exit(1);
+            }
+        },
+        Command::Extremes { data } => match rsu_tools_cli::extremes(&data) {
+            Ok(()) => {}
+            Err(message) => {
+                eprintln!("extremes: {message}");
                 std::process::exit(1);
             }
         },

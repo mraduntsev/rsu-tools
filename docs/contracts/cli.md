@@ -8,6 +8,7 @@ window. The window calls the same engine crate; it holds no logic of its own.
 | Command | Does | Exit |
 |---|---|---|
 | `read --data <DIR>` | prints what the reader found in the folder, and writes nothing | 0 on success |
+| `extremes --data <DIR>` | prints the governing values, the element that holds each and the summary of the six columns, and writes nothing | 0 on success |
 | `report --data <DIR> [--out <DIR>]` | reads the workbooks and writes the `.docx` | 0 on success |
 | `run --data <DIR> [--out <DIR>]` | the same in one pass, with the checks of the whole run | 0 on success |
 | `mcp` | automation interface on stdin and stdout | see below |
@@ -20,6 +21,12 @@ window. The window calls the same engine crate; it holds no logic of its own.
   numbers — then the totals. It writes nothing, so it is safe on a folder that is
   still being filled. A workbook that does not carry the columns of the contract
   ends it with exit `1` and the header the workbook does have.
+- `extremes` prints three blocks over the rows of every workbook together: the
+  smallest and largest value of each force with the row it comes from and how
+  many rows reach it; the element that holds each end, the second element and
+  the margin between them; and the summary of the column — count, ends, mean, σ,
+  p01/p25/p50/p75/p99 and the number of zeros. A force that no row carries is
+  absent from all three blocks rather than shown as zero.
 - A path that does not exist is an error with the path in the message, not a
   run over an empty folder.
 - There is no `split`: this version builds one file, the report

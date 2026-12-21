@@ -9,6 +9,8 @@ rust-version.workspace = true
 [dependencies]
 clap = { workspace = true }
 rsu-core = { workspace = true }
+rsu-extremes = { workspace = true }
+rsu-model = { workspace = true }
 rsu-xlsx = { workspace = true }
 
 [lints]

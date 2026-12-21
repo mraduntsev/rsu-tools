@@ -38,7 +38,7 @@ pub fn read(folder: &Path) -> Result<(), String> {
             false => book.sheet().to_string(),
         };
         let range = match book.element_range() {
-            Some((first, last)) => format!("{}..{}", element(first), element(last)),
+            Some((first, last)) => format!("{}..{}", whole(first), whole(last)),
             None => "—".to_string(),
         };
         println!(
@@ -57,12 +57,135 @@ pub fn read(folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Prints the governing values of a folder and the summary of the six columns,
+/// and writes nothing.
+///
+/// The rows of every workbook are analysed together: the report answers about
+/// the model, not about one file.
+pub fn extremes(folder: &Path) -> Result<(), String> {
+    let books = rsu_xlsx::read_folder(folder).map_err(|error| error.to_string())?;
+    let rows: Vec<&rsu_model::ForceRecord> = books.iter().flat_map(|book| book.records()).collect();
+    let analysis =
+        rsu_extremes::analyse(rows.iter().copied()).map_err(|error| error.to_string())?;
+    println!(
+        "{} rows, {} elements",
+        count(analysis.rows()),
+        count(analysis.elements())
+    );
+    println!("== governing values");
+    for extreme in analysis.extremes() {
+        println!(
+            "{}: {} {} at {}, {} at the value",
+            extreme.force.header(),
+            extreme.kind.name(),
+            force_value(extreme.value),
+            context(rows.get(extreme.row).copied()),
+            rows_word(extreme.ties)
+        );
+    }
+    println!("== who holds the extreme");
+    for held in analysis.held_all() {
+        let head = format!(
+            "{} {}: element {} {}",
+            held.force.header(),
+            held.kind.name(),
+            whole(held.element),
+            force_value(held.value)
+        );
+        match held.second {
+            Some(second) => {
+                let margin = held.margin().unwrap_or(f64::NAN);
+                let tail = match held.share() {
+                    Some(share) => format!(", {}", margin_percent(share)),
+                    None => String::new(),
+                };
+                println!(
+                    "{head}, second {} {}, margin {} {}{tail}",
+                    whole(second.element),
+                    force_value(second.value),
+                    force_value(margin),
+                    held.force.unit()
+                );
+            }
+            None => println!("{head}, no second element"),
+        }
+    }
+    println!("== summary");
+    for summary in analysis.statistics_all() {
+        println!(
+            "{}: {} values, {}..{}, mean {}, σ {}, p01 {}, p25 {}, p50 {}, p75 {}, p99 {}, zeros {}",
+            summary.force.header(),
+            count(summary.count),
+            force_value(summary.lo),
+            force_value(summary.hi),
+            force_value(summary.mean),
+            force_value(summary.sigma),
+            force_value(summary.p01),
+            force_value(summary.p25),
+            force_value(summary.p50),
+            force_value(summary.p75),
+            force_value(summary.p99),
+            count(summary.zeros)
+        );
+    }
+    Ok(())
+}
+
+/// The row an extreme is read from, the way the report names it.
+fn context(row: Option<&rsu_model::ForceRecord>) -> String {
+    match row {
+        Some(record) => format!(
+            "element {} (НС {}, КРТ {}, {}, СТ {})",
+            whole(record.element),
+            whole(record.load_case),
+            whole(record.criterion),
+            record.group,
+            whole(record.side)
+        ),
+        None => "a row the analysis does not hold".to_string(),
+    }
+}
+
+/// A force with the precision of the report.
+fn force_value(value: f64) -> String {
+    rsu_core::format_number(value, 4)
+}
+
+/// A share as a percentage, with the sign and the space that keeps it whole.
+fn percent(value: f64) -> String {
+    format!("{}\u{00A0}%", rsu_core::format_number(value, 1))
+}
+
+/// The part of the extreme that the second element does not hold, in percent.
+fn margin_percent(share: f64) -> String {
+    percent((1.0 - share) * 100.0)
+}
+
+/// A count of rows, with the word that agrees with it.
+fn rows_word(value: usize) -> String {
+    match value {
+        1 => "1 row".to_string(),
+        other => format!("{} rows", count(other)),
+    }
+}
+
 /// A count the way a reader expects it: grouped, with no decimals.
 fn count(value: usize) -> String {
     rsu_core::format_number(value as f64, 0)
 }
 
-/// An element number, grouped the same way.
-fn element(value: u32) -> String {
+/// A whole number, grouped the same way.
+fn whole(value: u32) -> String {
     rsu_core::format_number(f64::from(value), 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::margin_percent;
+
+    #[test]
+    fn the_margin_of_a_peak_is_the_rest_of_it_in_percent() {
+        assert_eq!(margin_percent(0.9676), "3,2\u{00A0}%");
+        assert_eq!(margin_percent(1.0), "0,0\u{00A0}%");
+    }
 }

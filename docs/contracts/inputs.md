@@ -11,7 +11,7 @@ module spells a path itself.
     lira_tab/                  text exports of the model
     силы_с_жесткостью.csv     forces with stiffness, optional
     xlsx/                      workbooks with governing forces
-  отчёты/                      output, next to data/
+  отчеты/                      output, next to data/
 ```
 
 The reports sit next to `data/`, not inside it: a second run must not pick up

@@ -9,7 +9,7 @@ designer can hand over:
   storey by storey, with the largest axial force of each.
 
 No analysis program is started and no model is modified: the exports are the
-whole interface. Everything the tool writes lands in `отчёты/` next to the
+whole interface. Everything the tool writes lands in `отчеты/` next to the
 data folder.
 
 ## Build and run

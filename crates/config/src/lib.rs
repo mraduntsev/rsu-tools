@@ -13,7 +13,7 @@ const TAB: &str = "lira_tab";
 /// File with the element marks.
 const MARKS: &str = "марки_элементы.csv";
 /// Folder for the generated reports, next to the data directory.
-const REPORTS: &str = "отчёты";
+const REPORTS: &str = "отчеты";
 
 /// Paths of one project.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,7 +87,7 @@ mod tests {
     #[test]
     fn the_reports_sit_next_to_the_data() {
         let reports = Config::reports_dir_for(Path::new("C:/work/project/data"));
-        assert!(reports.ends_with("отчёты"));
+        assert!(reports.ends_with("отчеты"));
         assert!(reports.parent().is_some_and(|dir| dir.ends_with("project")));
     }
 }

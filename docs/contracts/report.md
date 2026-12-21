@@ -5,9 +5,17 @@ What the report file must contain. The source of the numbers is
 
 ## Shape
 
-- One `.docx` file per run, written next to the data folder, into `отчёты/`
+- One `.docx` file per run, written next to the data folder, into `отчеты/`
   (`rsu-config::reports_dir`). The folder name is Russian because the reader
-  opens it, not the program.
+  opens it, not the program, and it is spelled the way the original tool spells
+  it, without `ё`.
+- The file is named after the report title, and the title comes from the
+  `--name` argument of the command, defaulting to `экстремумы_РСУ`. The title
+  is not taken from a folder name: a folder is a place, a title is a claim about
+  the content.
+- The original also wrote the same report as Markdown. We write the document
+  only: a second copy of the same text drifts from the first one.
+
 - A4, portrait, margins 2 cm. A header with the product name on the left and
   the report title on the right, a rule under it, and a footer with the page
   number as a Word field — the number is computed by the reader, not stored.
@@ -47,8 +55,8 @@ What the report file must contain. The source of the numbers is
 ## Prohibited
 
 - A name of an analysis package, of its vendor or of its file format, in the
-  document body, the header or the footer. The title of the report comes from
-  the folder name of the data, nothing else.
+  document body, the header or the footer. The header carries the product name
+  and the title the command was given, nothing else.
 - A value that no file produced. A section with no data is left out, not
   filled with a placeholder.
 - A conclusion about the structure. The document reports forces and their

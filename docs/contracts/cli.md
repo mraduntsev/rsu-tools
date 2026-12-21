@@ -1,0 +1,51 @@
+# Contract: the headless command
+
+`rsu-tools-cli` is the interface a person and a program use when there is no
+window. The window calls the same engine crate; it holds no logic of its own.
+
+## Commands
+
+| Command | Does | Exit |
+|---|---|---|
+| `report --data <DIR> [--out <DIR>]` | reads the exports and writes the `.docx` | 0 on success |
+| `split --data <DIR> [--out <DIR>]` | reads the exports and writes the `.xlsx` | 0 on success |
+| `run --data <DIR> [--out <DIR>]` | both files in one pass | 0 on success |
+| `mcp` | automation interface on stdin and stdout | see below |
+| `version` | prints the version | 0 |
+
+- `--data` is the folder that holds `lira_tab/`. `--out` defaults to the
+  reports folder next to it (`rsu-config::reports_dir`).
+- A path that does not exist is an error with the path in the message, not a
+  run over an empty folder.
+
+## Automation interface
+
+`mcp` starts the interface that another program drives. It refuses to start
+without both roots:
+
+| Argument | Meaning |
+|---|---|
+| `--automation-read-root <DIR>` | the only subtree the interface may read |
+| `--automation-write-root <DIR>` | the only subtree it may write |
+
+Exit codes: `0` clean end of input, `2` a missing or empty root, `3` the
+interface has no tools yet. A process that can read any file on the machine is
+not handed to another program, so the roots are not optional and there is no
+default for them.
+
+## Output of a run
+
+- One line per written file, the full path, on standard output.
+- A warning on standard error for every input that was skipped, with the file
+  name and the reason. A skipped file is never silent: the report would
+  otherwise look complete while a part of the model is missing.
+- Nothing else on standard output: a caller parses it.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | every requested file was written |
+| 1 | a file could not be read or written; the message names it |
+| 2 | the command line is wrong, or a required root is missing |
+| 3 | the command exists but is not implemented yet |

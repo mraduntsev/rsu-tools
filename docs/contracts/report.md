@@ -1,0 +1,55 @@
+# Contract: the report document
+
+What the report file must contain. The source of the numbers is
+`contracts/inputs.md`; this file is about the document.
+
+## Shape
+
+- One `.docx` file per run, written next to the data folder, into `отчёты/`
+  (`rsu-config::reports_dir`). The folder name is Russian because the reader
+  opens it, not the program.
+- A4, portrait, margins 2 cm. A header with the product name on the left and
+  the report title on the right, a rule under it, and a footer with the page
+  number as a Word field — the number is computed by the reader, not stored.
+- The title block is a table of requisites: product, purpose, version,
+  report title, generated at, number of files read. A table, not a run of
+  lines: consecutive lines merge into one paragraph in Word.
+
+## Sections, in this order
+
+1. **Files read** — name, sheet, rows, elements, element range.
+2. **Governing values and the row they come from** — for every force, min,
+   max, range, mean, `|max|`; and the full row of the record where each is
+   reached (element, section, criterion, group, side, load cases).
+3. **By load group** — which group the peak belongs to.
+4. **By criterion** — which combination gives the peak, worst `top` rows.
+5. **Who holds the peak** — the element that reaches it and the margin to the
+   second one.
+6. **Total loading of a row** — index `S`, the worst row that is not a peak
+   of any single force.
+7. **Summary** — range, mean, σ, quartiles p25/p50/p75, tails p01/p99, share
+   of zeros.
+8. **Comparison** — only when more than one file was read: percentages
+   against the first file.
+
+## Numbers in the document
+
+- Four digits after the comma for a force, one for a percentage. The comma is
+  the decimal separator, thousands are split by a non-breaking space
+  (`rsu-core::format_number`).
+- A value that is not there is an em dash. Zero means zero, and a dash means
+  "no data"; the two are never mixed.
+- A percentage carries a sign and a non-breaking space before `%`, so the
+  sign does not wrap alone.
+- Units come from the column header of the export: `т` and `т*м` are written
+  as they are, and a `*` is escaped so it does not turn into italics.
+
+## Prohibited
+
+- A name of an analysis package, of its vendor or of its file format, in the
+  document body, the header or the footer. The title of the report comes from
+  the folder name of the data, nothing else.
+- A value that no file produced. A section with no data is left out, not
+  filled with a placeholder.
+- A conclusion about the structure. The document reports forces and their
+  context; whether the section is adequate is not its subject.

@@ -1,0 +1,25 @@
+name: Defect
+description: Something the tool reports, or fails to report, is wrong.
+labels: ["defect"]
+body:
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happens
+      description: The value or the file the tool produced, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: Which input
+      description: The kind of export, the file name and the column, not the whole file.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `rsu-tools-cli version`.
+    validations:
+      required: true

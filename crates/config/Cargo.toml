@@ -1,0 +1,10 @@
+[package]
+name = "rsu-config"
+description = "Where the inputs and the outputs live"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true

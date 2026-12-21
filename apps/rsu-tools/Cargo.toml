@@ -1,0 +1,15 @@
+[package]
+name = "rsu-tools"
+description = "Desktop window of rsu-tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+eframe = { workspace = true }
+egui = { workspace = true }
+rsu-ui = { workspace = true }
+
+[lints]
+workspace = true

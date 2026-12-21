@@ -1,0 +1,13 @@
+[package]
+name = "rsu-ui"
+description = "Palette, text and screens of the window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+egui = { workspace = true }
+
+[lints]
+workspace = true

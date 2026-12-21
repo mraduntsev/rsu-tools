@@ -70,7 +70,7 @@ in a screen or in a test is a fact about nothing.
 | `vysotnye_otmetki.txt` | `rsu-split` | no storeys |
 | `силы_с_жесткостью.csv` | `rsu-xlsx` | the workbooks are the whole input |
 
-the original tool did. `rsu-config` still spells `data/lira_tab` and
+the original tool did. `rsu-config` still spells `data/tab` and
 `марки_элементы.csv`; `U02` removes those two names together with the split tab,
 so the code holds no path of a file this version does not read.
 

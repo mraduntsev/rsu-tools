@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 /// Folder under the project root that holds the exports.
 const DATA: &str = "data";
 /// Folder under the data directory that holds the tab exports.
-const TAB: &str = "lira_tab";
+const TAB: &str = "tab";
 /// File with the element marks.
 const MARKS: &str = "марки_элементы.csv";
 /// Folder for the generated reports, next to the data directory.
@@ -69,7 +69,7 @@ mod tests {
     #[test]
     fn the_tab_folder_sits_under_the_data_folder() {
         let config = Config::from_root(Path::new("C:/work/project"));
-        assert!(config.tab_dir().ends_with("lira_tab"));
+        assert!(config.tab_dir().ends_with("tab"));
         assert!(
             config
                 .tab_dir()

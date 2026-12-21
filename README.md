@@ -12,41 +12,55 @@ No analysis program is started and no model is modified: the exports are the
 whole interface. Everything the tool writes lands in `отчеты/` next to the
 data folder.
 
+The product is the window: a designer picks the folder in it and exports. The
+command line is the same engine for a caller that has no window — a
+continuous integration run or another program. It is not a second product.
+
 ## Build and run
 
 ```bash
 cargo build --release
 cargo run --release --bin rsu-tools            # window
-cargo run --release --bin rsu-tools-cli -- run --data path/to/project/data
+cargo run --release --bin rsu-tools-cli -- version
 ```
 
-The headless command is the same engine the window calls:
+The headless command shares the engine with the window. `mcp` and `version`
+exist today; the three run commands are contracts written ahead of the code
+(`docs/contracts/cli.md`) and are listed here as the target:
 
-| Command | Writes |
-|---|---|
-| `report --data <DIR>` | the `.docx` |
-| `split --data <DIR>` | the `.xlsx` |
-| `run --data <DIR>` | both |
-| `mcp --automation-read-root <DIR> --automation-write-root <DIR>` | automation interface |
+| Command | Writes | Today |
+|---|---|---|
+| `report --data <DIR>` | the `.docx` | planned |
+| `split --data <DIR>` | the `.xlsx` | planned |
+| `run --data <DIR>` | both | planned |
+| `mcp --automation-read-root <DIR> --automation-write-root <DIR>` | automation interface | exits `3`: no tools yet |
+| `version` | the version | works |
 
 ## Layout
+
+Built today:
 
 ```
 crates/core       numbers: comma, thousands, em dash for no data
 crates/config     where the inputs and the outputs live
 crates/model      nodes and bars
+crates/ui         palette, text, screens
+apps/rsu-tools    the window
+apps/rsu-tools-cli  the headless front
+```
+
+
+```
 crates/tab        readers of the text exports
 crates/xlsx       workbooks in, tables out
 crates/split      marks, storeys, columns and braces
 crates/extremes   governing values and statistics
 crates/report     the document
 crates/engine     the whole run
-crates/ui         palette, text, screens
-apps/rsu-tools    the window
-apps/rsu-tools-cli  the headless command
 ```
 
-A crate depends only on a crate of the same layer or a lower one; below the
+The layer of every crate, present and planned, is in
+layer or a lower one; below the window layer no window library.
 
 ## Development
 

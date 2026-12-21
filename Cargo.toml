@@ -9,8 +9,11 @@ rust-version = "1.97"
 
 [workspace.dependencies]
 rsu-core = { path = "crates/core", version = "0.1.0" }
+rsu-config = { path = "crates/config", version = "0.1.0" }
 rsu-model = { path = "crates/model", version = "0.1.0" }
 rsu-extremes = { path = "crates/extremes", version = "0.1.0" }
+rsu-report = { path = "crates/report", version = "0.1.0" }
+rsu-engine = { path = "crates/engine", version = "0.1.0" }
 rsu-ui = { path = "crates/ui", version = "0.1.0" }
 rsu-xlsx = { path = "crates/xlsx", version = "0.1.0" }
 
@@ -18,8 +21,10 @@ calamine = "0.40"
 clap = { version = "4.5", features = ["derive"] }
 eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts"] }
 egui = "0.37"
+jiff = "1.1"
 rust_xlsxwriter = "0.106"
 sha2 = "0.10"
+zip = { version = "9.10", default-features = false, features = ["deflate"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

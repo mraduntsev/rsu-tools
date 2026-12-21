@@ -6,7 +6,7 @@ What the report file must contain. The source of the numbers is
 ## Shape
 
 - One `.docx` file per run, written next to the data folder, into `отчеты/`
-  (`rsu-config::reports_dir`). The folder name is Russian because the reader
+  (`rsu-config::reports_dir_for`). The folder name is Russian because the reader
   opens it, not the program, and it is spelled the way the original tool spells
   it, without `ё`.
 - The file is named after the report title, and the title comes from the
@@ -42,19 +42,24 @@ What the report file must contain. The source of the numbers is
 
 ## Numbers in the document
 
-- Four digits after the comma for a force, one for a percentage. The comma is
-  the decimal separator, thousands are split by a non-breaking space
-  (`rsu-core::format_number`). The digits are held once, in
-  `rsu_core::FORCE_DIGITS`, `PERCENT_DIGITS` and `COUNT_DIGITS`: a caller that
-  writes a number of digits itself is a defect, and `rsu-tools-cli` fails its
-  test on one.
+- Four digits after the comma for a force, one for a percentage, none for a
+  count. The comma is the decimal separator, thousands are split by a
+  non-breaking space (`rsu-core::format_number`). The digits are held once, in
+  `rsu_core::FORCE_DIGITS`, `PERCENT_DIGITS`, `COUNT_DIGITS`, `SCORE_DIGITS`
+  (three, for the index `S`) and `RATIO_DIGITS` (two, for `σ/ср`): a caller that
+  writes a number of digits itself is a defect, and the tests of `rsu-tools-cli`
+  and `rsu-report` fail on one. The scan is `rsu_core::literal_digits`, one
+  function for both crates.
 - A percentage is written by `rsu_core::format_share`, which takes a share of
   the whole (`0..=1`) and multiplies it by a hundred itself, so a caller cannot
   forget the factor.
 - A value that is not there is an em dash. Zero means zero, and a dash means
   "no data"; the two are never mixed.
 - A percentage carries a sign and a non-breaking space before `%`, so the
-  sign does not wrap alone.
+  sign does not wrap alone. A comparison column writes its sign always
+  (`rsu_core::format_delta`): a bare number does not say whether a file is
+  heavier or lighter than the first one, and `+0,0 %` says that this file is
+  the base rather than that the column is a share.
 - Units come from the column header of the export: `т` and `т*м` are written
   as they are, and a `*` is escaped so it does not turn into italics.
 

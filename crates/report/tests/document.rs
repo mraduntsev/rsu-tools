@@ -1,0 +1,324 @@
+//! The document the report writes: the eight sections a reader checks, the page
+//! field in the footer, and a header that names only the product and the title.
+//!
+//! Every book and every row here is built by the test, so the numbers are
+//! checkable by hand and no file of a real project is read.
+
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+use rsu_extremes::analyse;
+use rsu_model::{Force, ForceRecord, Forces};
+use rsu_report::{Book, DEFAULT_TITLE, Error, PRODUCT, Report};
+
+/// A folder of this test, under `.artifacts/` of the project.
+fn folder(name: &str) -> PathBuf {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../.artifacts/tmp/report-tests")
+        .join(name);
+    fs::create_dir_all(&folder).expect("a folder of the test");
+    folder
+}
+
+/// One row with the forces the caller names and nothing else.
+fn row(
+    element: u32,
+    load_case: u32,
+    criterion: u32,
+    group: &str,
+    forces: &[(Force, f64)],
+) -> ForceRecord {
+    let mut values = Forces::default();
+    for (force, value) in forces {
+        values.set(*force, Some(*value));
+    }
+    ForceRecord {
+        element,
+        load_case,
+        criterion,
+        side: 1,
+        group: group.to_string(),
+        loadings: String::new(),
+        forces: values,
+        extra: Vec::new(),
+    }
+}
+
+/// The six rows of two workbooks, three each.
+fn rows() -> Vec<ForceRecord> {
+    vec![
+        row(
+            3416,
+            1,
+            1,
+            "A1",
+            &[(Force::N, 447.08), (Force::Mk, -25.516)],
+        ),
+        row(3453, 2, 2, "B1", &[(Force::N, 1000.0), (Force::Mk, 23.924)]),
+        row(3465, 3, 3, "D1", &[(Force::N, 203.3), (Force::Mk, -15.47)]),
+        row(
+            12621,
+            10,
+            1,
+            "B1",
+            &[(Force::N, 1056.1), (Force::Mk, 23.944)],
+        ),
+        row(11971, 7, 5, "A1", &[(Force::N, 649.09), (Force::Mk, 12.9)]),
+        row(11966, 4, 7, "D1", &[(Force::N, 404.05), (Force::Mk, -18.4)]),
+    ]
+}
+
+/// The two workbooks the rows belong to, as the document names them.
+fn books() -> Vec<Book> {
+    vec![
+        Book {
+            file: "С3_Р3-2-1.xlsx".to_string(),
+            sheet: "Стержни".to_string(),
+            longest: false,
+            rows: 3,
+            elements: 3,
+            range: Some((3416, 3465)),
+        },
+        Book {
+            file: "С3_Р3-2.xlsx".to_string(),
+            sheet: "Стержни".to_string(),
+            longest: false,
+            rows: 3,
+            elements: 3,
+            range: Some((11966, 12621)),
+        },
+    ]
+}
+
+/// Writes the document of the rows and returns its path.
+fn document(name: &str) -> PathBuf {
+    let books = books();
+    let rows = rows();
+    let references: Vec<&ForceRecord> = rows.iter().collect();
+    let analysis = analyse(references.iter().copied()).expect("six rows");
+    let target = folder(name).join(format!("{DEFAULT_TITLE}.docx"));
+    let report = Report {
+        books: &books,
+        rows: &references,
+        analysis: &analysis,
+        title: DEFAULT_TITLE,
+        generated: "21.12.2026 10:00",
+    };
+    report.write(&target).expect("a document");
+    target
+}
+
+/// One part of the package, as text.
+fn part(path: &Path, name: &str) -> String {
+    let file = fs::File::open(path).expect("a document");
+    let mut archive = zip::ZipArchive::new(file).expect("a zip of parts");
+    let mut entry = archive.by_name(name).expect("a part of the package");
+    let mut text = String::new();
+    entry.read_to_string(&mut text).expect("text of a part");
+    text
+}
+
+/// The text of every run of a part, in the order of the part.
+fn runs(xml: &str) -> Vec<String> {
+    let mut texts = Vec::new();
+    for chunk in xml.split("<w:t").skip(1) {
+        let Some((_, rest)) = chunk.split_once('>') else {
+            continue;
+        };
+        let Some((text, _)) = rest.split_once("</w:t>") else {
+            continue;
+        };
+        texts.push(text.to_string());
+    }
+    texts
+}
+
+#[test]
+fn the_document_opens_as_a_zip_and_holds_the_eight_sections() {
+    let path = document("sections");
+    let body = part(&path, "word/document.xml");
+    for section in [
+        "Прочитанные файлы",
+        "Экстремумы и контекст строк",
+        "Экстремумы по группам Г",
+        "Экстремумы по критериям КРТ",
+        "Кто держит экстремум",
+        "Суммарная нагруженность строк",
+        "Сводка по группе",
+        "Сравнение по",
+    ] {
+        assert!(
+            body.contains(section),
+            "the document has no section {section}"
+        );
+    }
+    for name in [
+        "[Content_Types].xml",
+        "_rels/.rels",
+        "word/_rels/document.xml.rels",
+        "word/styles.xml",
+        "word/header1.xml",
+        "word/footer1.xml",
+    ] {
+        assert!(!part(&path, name).is_empty(), "the part {name} is empty");
+    }
+}
+
+#[test]
+fn the_footer_holds_a_page_field_that_the_reader_computes() {
+    let path = document("footer");
+    let footer = part(&path, "word/footer1.xml");
+    assert!(footer.contains("PAGE"), "the footer has no page field");
+    assert!(
+        footer.contains("w:fldCharType=\"begin\""),
+        "the page number is not a field"
+    );
+    assert!(
+        !footer.contains("стр. 1"),
+        "the footer stores a page number instead of computing it"
+    );
+}
+
+#[test]
+fn the_header_names_the_product_and_the_title_and_nothing_else() {
+    let path = document("header");
+    let header = part(&path, "word/header1.xml");
+    let texts = runs(&header);
+    assert_eq!(texts, [PRODUCT.to_string(), DEFAULT_TITLE.to_string()]);
+}
+
+#[test]
+fn a_number_carries_the_comma_and_the_grouping_of_the_contract() {
+    let path = document("numbers");
+    let body = part(&path, "word/document.xml");
+    assert!(
+        body.contains("1\u{00A0}056,1000"),
+        "the peak is not written with the comma of the contract"
+    );
+    assert!(
+        !body.contains("1056.1"),
+        "the document holds a number with a dot"
+    );
+}
+
+#[test]
+fn the_row_of_a_peak_carries_all_six_forces_with_their_change() {
+    let path = document("adjacent");
+    let body = part(&path, "word/document.xml");
+    let rows = table_rows(&body, &["усилие", "при MIN", "при MAX", "Δ"]);
+    let Some(first) = rows.first() else {
+        panic!("the document has no table of the adjacent forces");
+    };
+    // The peak of N is 203,3000 at element 3465 and 1 056,1000 at 12621; the
+    // change is 852,8000, and MK of those two rows is -15,4700 and 23,9440.
+    assert_eq!(first, &["N", "203,3000", "1\u{00A0}056,1000", "852,8000"]);
+    let second: Vec<String> = ["MK", "-15,4700", "23,9440", "39,4140"]
+        .iter()
+        .map(|cell| (*cell).to_string())
+        .collect();
+    assert_eq!(rows.get(1), Some(&second));
+    assert_eq!(rows.len(), 6, "not every force of the row is named");
+}
+
+/// The data rows of the first table whose header is `header`.
+fn table_rows(body: &str, header: &[&str]) -> Vec<Vec<String>> {
+    for table in body.split("<w:tbl>").skip(1) {
+        let Some((first, rest)) = table.split_once("</w:tr>") else {
+            continue;
+        };
+        if texts(first) != header {
+            continue;
+        }
+        let mut rows = Vec::new();
+        for row in rest.split("</w:tr>") {
+            if !row.contains("<w:tc>") {
+                continue;
+            }
+            rows.push(texts(row));
+        }
+        return rows;
+    }
+    Vec::new()
+}
+
+/// The text of every cell of one row, in the order of the row.
+fn texts(row: &str) -> Vec<String> {
+    row.split("<w:tc>")
+        .skip(1)
+        .map(|cell| runs(cell).join(""))
+        .collect()
+}
+
+#[test]
+fn a_report_of_one_book_has_no_comparison() {
+    let books = books();
+    let rows = rows();
+    let references: Vec<&ForceRecord> = rows.iter().take(3).collect();
+    let analysis = analyse(references.iter().copied()).expect("three rows");
+    let target = folder("one-book").join("один.docx");
+    let report = Report {
+        books: &books[..1],
+        rows: &references,
+        analysis: &analysis,
+        title: "один",
+        generated: "21.12.2026 10:00",
+    };
+    report.write(&target).expect("a document");
+    let body = part(&target, "word/document.xml");
+    assert!(!body.contains("Сравнение по"));
+}
+
+#[test]
+fn rows_that_are_not_the_rows_of_the_books_are_refused() {
+    let books = books();
+    let rows = rows();
+    let references: Vec<&ForceRecord> = rows.iter().take(5).collect();
+    let analysis = analyse(references.iter().copied()).expect("five rows");
+    let target = folder("mismatch").join("ошибка.docx");
+    let report = Report {
+        books: &books,
+        rows: &references,
+        analysis: &analysis,
+        title: "ошибка",
+        generated: "21.12.2026 10:00",
+    };
+    assert!(matches!(
+        report.write(&target),
+        Err(Error::Rows { books: 6, rows: 5 })
+    ));
+    assert!(!target.exists(), "a refused run wrote a file");
+}
+
+#[test]
+fn a_name_of_the_export_cannot_break_the_document() {
+    let rows = [row(
+        1,
+        1,
+        1,
+        "A&B <группа>",
+        &[(Force::N, 1.0), (Force::Mk, 2.0)],
+    )];
+    let references: Vec<&ForceRecord> = rows.iter().collect();
+    let analysis = analyse(references.iter().copied()).expect("one row");
+    let books = [Book {
+        file: "книга.xlsx".to_string(),
+        sheet: "Стержни".to_string(),
+        longest: false,
+        rows: 1,
+        elements: 1,
+        range: Some((1, 1)),
+    }];
+    let target = folder("escaping").join("экранирование.docx");
+    let report = Report {
+        books: &books,
+        rows: &references,
+        analysis: &analysis,
+        title: "экранирование",
+        generated: "21.12.2026 10:00",
+    };
+    report.write(&target).expect("a document");
+    let body = part(&target, "word/document.xml");
+    assert!(body.contains("A&amp;B &lt;группа&gt;"));
+    assert!(!body.contains("A&B <группа>"));
+}

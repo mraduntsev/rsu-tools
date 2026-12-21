@@ -131,6 +131,16 @@ pub fn extremes(folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Reads the workbooks of a folder and writes the report document.
+///
+/// The run itself is [`rsu_engine::run`]: the command line holds no step of its
+/// own, so the window and a caller without one write the same document. The
+/// path of the written file is what the command prints; a warning belongs on
+/// standard error, and a caller parses standard output.
+pub fn report(folder: &Path, out: Option<&Path>, title: &str) -> Result<rsu_engine::Run, String> {
+    rsu_engine::run(folder, out, title).map_err(|error| error.to_string())
+}
+
 /// The row an extreme is read from, the way the report names it.
 fn context(row: Option<&rsu_model::ForceRecord>) -> String {
     match row {
@@ -173,26 +183,10 @@ fn whole(value: u32) -> String {
 ///
 /// The precision is written in `docs/contracts/report.md` and held by
 /// [`rsu_core`]; a number of digits written at the call site is a second copy
-/// of the contract, and the test below reports it with its value.
-pub fn literal_digits(source: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    for (index, _) in source.match_indices("format_number(") {
-        let Some(rest) = source.get(index + "format_number(".len()..) else {
-            continue;
-        };
-        let Some((arguments, _)) = rest.split_once(')') else {
-            continue;
-        };
-        let Some((_, digits)) = arguments.rsplit_once(',') else {
-            continue;
-        };
-        let digits = digits.trim();
-        if digits.starts_with(|character: char| character.is_ascii_digit()) {
-            found.push(digits.to_string());
-        }
-    }
-    found
-}
+/// of the contract, and the test below reports it with its value. The scan
+/// itself lives next to the constants, so the document and this command share
+/// one guard.
+pub use rsu_core::literal_digits;
 
 #[cfg(test)]
 mod tests {
@@ -204,16 +198,5 @@ mod tests {
         let production = source.split("#[cfg(test)]").next().unwrap_or_default();
         let literals = literal_digits(production);
         assert!(literals.is_empty(), "literal digits: {literals:?}");
-    }
-
-    #[test]
-    fn a_planted_literal_is_found() {
-        assert_eq!(
-            literal_digits("rsu_core::format_number(value, 4)"),
-            vec!["4".to_string()]
-        );
-        assert!(
-            literal_digits("rsu_core::format_number(value, rsu_core::FORCE_DIGITS)").is_empty()
-        );
     }
 }

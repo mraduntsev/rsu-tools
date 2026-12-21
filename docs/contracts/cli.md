@@ -9,13 +9,17 @@ window. The window calls the same engine crate; it holds no logic of its own.
 |---|---|---|
 | `read --data <DIR>` | prints what the reader found in the folder, and writes nothing | 0 on success |
 | `extremes --data <DIR>` | prints the governing values, the element that holds each and the summary of the six columns, and writes nothing | 0 on success |
-| `report --data <DIR> [--out <DIR>]` | reads the workbooks and writes the `.docx` | 0 on success |
-| `run --data <DIR> [--out <DIR>]` | the same in one pass, with the checks of the whole run | 0 on success |
+| `report --data <DIR> [--out <DIR>] [--name <NAME>]` | reads the workbooks and writes the `.docx` | 0 on success |
+| `run --data <DIR> [--out <DIR>] [--name <NAME>]` | the same in one pass, with the checks of the whole run | 0 on success |
 | `mcp` | automation interface on stdin and stdout | see below |
 | `version` | prints the version | 0 |
 
 - `--data` is the folder that holds the workbooks of the governing combinations.
-  `--out` defaults to the reports folder next to it (`rsu-config::reports_dir`).
+  `--out` defaults to the reports folder next to it (`rsu-config::reports_dir_for`).
+  `--name` is the title of the report and the name of its file; it defaults to
+  `экстремумы_РСУ`. A title that cannot become a file name — empty, with a
+  separator, with a trailing dot — is refused with exit `1` and is not cleaned
+  up silently.
 - `read` is how a folder is checked before a report: one line per workbook — the
   sheet, the number of rows, the number of elements and the range of element
   numbers — then the totals. It writes nothing, so it is safe on a folder that is

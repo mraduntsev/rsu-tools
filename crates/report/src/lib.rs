@@ -1,0 +1,113 @@
+//! The report document: the eight sections of one run, written as a `.docx`.
+//!
+//! 2026-12-21). Its contents are the contract of `docs/contracts/report.md`;
+//! the numbers come from `rsu-extremes` and are formatted by `rsu-core`, so a
+//! section names a value and never computes its text.
+//!
+//! The package is written by hand (`docx`), because the footer must carry a
+//! `PAGE` field that the reader computes: a library that cannot write a field
+//! would put a number into the document that a second page invalidates.
+
+mod docx;
+mod error;
+mod sections;
+
+use std::path::Path;
+
+use rsu_extremes::Analysis;
+use rsu_model::ForceRecord;
+
+pub use error::Error;
+
+/// The product name the document carries in its header and its title block.
+pub const PRODUCT: &str = "Анализатор экстремумов РСУ";
+
+/// The purpose of the product, as the title block states it.
+pub const PURPOSE: &str = "разбор расчётных усилий связевого контура";
+
+/// The version of the program, as the package knows it.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The title of a report the command did not name.
+pub const DEFAULT_TITLE: &str = "экстремумы_РСУ";
+
+/// One workbook as the document names it.
+///
+/// The document says which files were read and how large each one is; it does
+/// not read a workbook itself, so the run maps its books to these rows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Book {
+    /// File name of the workbook, as the folder spells it.
+    pub file: String,
+    /// Name of the sheet that was read.
+    pub sheet: String,
+    /// Whether the sheet was chosen because `Стержни` is absent.
+    pub longest: bool,
+    /// How many rows the workbook holds below its header.
+    pub rows: usize,
+    /// How many distinct elements the rows belong to.
+    pub elements: usize,
+    /// First and last element number, when the workbook holds a row.
+    pub range: Option<(u32, u32)>,
+}
+
+/// Everything the document is made of.
+///
+/// The rows are the rows of the books, in the order the books were read: the
+/// analysis names a row by its position among them. [`Report::write`] refuses a
+/// set of rows that does not match the books, because a document that put a
+/// value next to the wrong element would look right.
+pub struct Report<'a> {
+    /// The workbooks the run read, in the order it read them.
+    pub books: &'a [Book],
+    /// The rows of every workbook, in the same order.
+    pub rows: &'a [&'a ForceRecord],
+    /// The analysis of all the rows together.
+    pub analysis: &'a Analysis,
+    /// The title the command was given.
+    pub title: &'a str,
+    /// The moment the document is formed, as a reader spells it.
+    pub generated: &'a str,
+}
+
+impl Report<'_> {
+    /// Writes the document to `target`, creating the folder when it is absent.
+    pub fn write(&self, target: &Path) -> Result<(), Error> {
+        let counted: usize = self.books.iter().map(|book| book.rows).sum();
+        if counted != self.rows.len() {
+            return Err(Error::Rows {
+                books: counted,
+                rows: self.rows.len(),
+            });
+        }
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| Error::Write {
+                path: target.to_path_buf(),
+                message: error.to_string(),
+            })?;
+        }
+        docx::save(sections::body(self), PRODUCT, self.title, VERSION, target)
+    }
+}
+
+/// The moment the document is formed, as a reader spells it.
+pub fn now() -> String {
+    jiff::ZonedDateTime::now()
+        .strftime("%d.%m.%Y %H:%M")
+        .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    /// The scanner lives in `rsu-core`, next to the constants; this crate reads
+    /// its own sources with it, so a number of digits written here is caught
+    /// before a reader sees a column that disagrees with the contract.
+    #[test]
+    fn the_digits_of_a_number_come_from_the_contract_not_from_a_literal() {
+        for source in [include_str!("lib.rs"), include_str!("sections.rs")] {
+            let production = source.split("#[cfg(test)]").next().unwrap_or_default();
+            let literals = rsu_core::literal_digits(production);
+            assert!(literals.is_empty(), "literal digits: {literals:?}");
+        }
+    }
+}

@@ -16,6 +16,15 @@ pub const PERCENT_DIGITS: usize = 1;
 /// Digits after the comma of a count of rows or elements.
 pub const COUNT_DIGITS: usize = 0;
 
+/// Digits after the comma of the index `S` of a row.
+///
+/// `S` is a sum of shares, not a force and not a percentage, and a reader
+/// compares two rows by it: three digits keep that comparison possible.
+pub const SCORE_DIGITS: usize = 3;
+
+/// Digits after the comma of a ratio of two values, such as `σ/ср`.
+pub const RATIO_DIGITS: usize = 2;
+
 /// The sign of a percentage, with the space that keeps the number and the sign
 /// apart when the line wraps.
 const PERCENT: char = '%';
@@ -36,6 +45,23 @@ pub fn format_share(share: f64) -> String {
         "{}\u{00A0}{PERCENT}",
         format_number(share * 100.0, PERCENT_DIGITS)
     )
+}
+
+/// Formats a change of a value as a percentage, with a sign always written.
+///
+/// A comparison column says whether a file is heavier or lighter than the first
+/// one, and a bare number does not: `+3,2 %` and `3,2 %` are the same value to a
+/// reader who is not looking for the sign. A change of zero is written `+0,0 %`
+/// rather than `0,0 %` for the same reason — the sign says that the column is a
+/// difference and that this file is the base. The original tool writes the same
+/// (`the original tool`, `pct`: `%+.1f`).
+pub fn format_delta(change: f64) -> String {
+    let text = format_share(change);
+    if text.starts_with(|character: char| character.is_ascii_digit()) {
+        format!("+{text}")
+    } else {
+        text
+    }
 }
 
 /// Formats `value` with `decimals` digits after the comma.
@@ -75,9 +101,38 @@ pub fn round_to(value: f64, decimals: u32) -> f64 {
     (value * factor).round() / factor
 }
 
+/// Finds calls of `format_number` whose digits are a literal.
+///
+/// The precision is written in `docs/contracts/report.md` and held by the
+/// constants above; a number of digits written at a call site is a second copy
+/// of the contract. A crate that formats a number reads its own sources with
+/// this function in a test, and the test reports the literal with its value.
+pub fn literal_digits(source: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for (index, _) in source.match_indices("format_number(") {
+        let Some(rest) = source.get(index + "format_number(".len()..) else {
+            continue;
+        };
+        let Some((arguments, _)) = rest.split_once(')') else {
+            continue;
+        };
+        let Some((_, digits)) = arguments.rsplit_once(',') else {
+            continue;
+        };
+        let digits = digits.trim();
+        if digits.starts_with(|character: char| character.is_ascii_digit()) {
+            found.push(digits.to_string());
+        }
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{FORCE_DIGITS, PERCENT_DIGITS, format_number, format_share, round_to};
+    use super::{
+        FORCE_DIGITS, PERCENT_DIGITS, format_delta, format_number, format_share, literal_digits,
+        round_to,
+    };
 
     #[test]
     fn keeps_the_comma_and_groups_thousands() {
@@ -92,6 +147,14 @@ mod tests {
         assert_eq!(format_share(0.0324), "3,2\u{00A0}%");
         assert_eq!(format_share(1.0), "100,0\u{00A0}%");
         assert_eq!(format_share(0.0), "0,0\u{00A0}%");
+    }
+
+    #[test]
+    fn a_change_carries_its_sign_even_when_it_is_zero() {
+        assert_eq!(format_delta(0.0324), "+3,2\u{00A0}%");
+        assert_eq!(format_delta(-0.0324), "-3,2\u{00A0}%");
+        assert_eq!(format_delta(0.0), "+0,0\u{00A0}%");
+        assert_eq!(format_delta(f64::NAN), "—");
     }
 
     #[test]
@@ -111,5 +174,15 @@ mod tests {
         assert_eq!(round_to(1056.14, 1), 1056.1);
         assert_eq!(round_to(0.05, 1), 0.1);
         assert_eq!(round_to(-0.04, 1), 0.0);
+    }
+
+    #[test]
+    fn a_planted_literal_is_found_and_a_constant_is_not() {
+        assert_eq!(
+            literal_digits("format_number(value, 4)"),
+            vec!["4".to_string()]
+        );
+        assert!(literal_digits("format_number(value, FORCE_DIGITS)").is_empty());
+        assert!(literal_digits("format_number(value, super::COUNT_DIGITS)").is_empty());
     }
 }

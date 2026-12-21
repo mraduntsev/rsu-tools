@@ -1,0 +1,20 @@
+[package]
+name = "rsu-engine"
+description = "The whole run: read the folder, analyse the rows, write the document"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rsu-config = { workspace = true }
+rsu-extremes = { workspace = true }
+rsu-model = { workspace = true }
+rsu-report = { workspace = true }
+rsu-xlsx = { workspace = true }
+
+[dev-dependencies]
+rust_xlsxwriter = { workspace = true }
+
+[lints]
+workspace = true

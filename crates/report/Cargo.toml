@@ -1,0 +1,20 @@
+[package]
+name = "rsu-report"
+description = "The report document: eight sections of one run, written as a .docx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rsu-core = { workspace = true }
+rsu-model = { workspace = true }
+rsu-extremes = { workspace = true }
+jiff = { workspace = true }
+zip = { workspace = true }
+
+[dev-dependencies]
+zip = { workspace = true }
+
+[lints]
+workspace = true

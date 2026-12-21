@@ -1,0 +1,17 @@
+[package]
+name = "rsu-xlsx"
+description = "The workbooks of the governing combinations, read into rows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rsu-model = { workspace = true }
+calamine = { workspace = true }
+
+[dev-dependencies]
+rust_xlsxwriter = { workspace = true }
+
+[lints]
+workspace = true

@@ -7,6 +7,7 @@ window. The window calls the same engine crate; it holds no logic of its own.
 
 | Command | Does | Exit |
 |---|---|---|
+| `read --data <DIR>` | prints what the reader found in the folder, and writes nothing | 0 on success |
 | `report --data <DIR> [--out <DIR>]` | reads the workbooks and writes the `.docx` | 0 on success |
 | `run --data <DIR> [--out <DIR>]` | the same in one pass, with the checks of the whole run | 0 on success |
 | `mcp` | automation interface on stdin and stdout | see below |
@@ -14,6 +15,11 @@ window. The window calls the same engine crate; it holds no logic of its own.
 
 - `--data` is the folder that holds the workbooks of the governing combinations.
   `--out` defaults to the reports folder next to it (`rsu-config::reports_dir`).
+- `read` is how a folder is checked before a report: one line per workbook — the
+  sheet, the number of rows, the number of elements and the range of element
+  numbers — then the totals. It writes nothing, so it is safe on a folder that is
+  still being filled. A workbook that does not carry the columns of the contract
+  ends it with exit `1` and the header the workbook does have.
 - A path that does not exist is an error with the path in the message, not a
   run over an empty folder.
 - There is no `split`: this version builds one file, the report

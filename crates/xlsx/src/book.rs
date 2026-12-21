@@ -1,0 +1,401 @@
+//! Reading one workbook, or a folder of them.
+
+use std::collections::{BTreeSet, HashMap};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use calamine::{Data, DataType, Range, Reader, Sheets, open_workbook_auto};
+use rsu_model::{ExtraForce, Force, ForceRecord, Forces};
+
+use crate::columns;
+use crate::error::{Error, Refusal, Wanted};
+
+/// An empty cell, borrowed where a short row has no cell in a column.
+const EMPTY: Data = Data::Empty;
+
+/// One workbook of the governing combinations, read.
+///
+/// The sheet is `Стержни` or, when the export has none, the longest one — and
+/// [`Workbook::chosen_longest`] says which of the two happened.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Workbook {
+    path: PathBuf,
+    file: String,
+    sheet: String,
+    chosen_longest: bool,
+    header: Vec<String>,
+    records: Vec<ForceRecord>,
+    elements: Vec<u32>,
+}
+
+impl Workbook {
+    /// File name of the workbook, as the folder spells it.
+    pub fn file(&self) -> &str {
+        &self.file
+    }
+
+    /// Path the workbook was read from.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Name of the sheet that was read.
+    pub fn sheet(&self) -> &str {
+        &self.sheet
+    }
+
+    /// Whether the sheet was chosen because `Стержни` is absent.
+    pub fn chosen_longest(&self) -> bool {
+        self.chosen_longest
+    }
+
+    /// The header row, as the workbook spells it.
+    pub fn header(&self) -> &[String] {
+        &self.header
+    }
+
+    /// The rows of the sheet, in the order of the sheet.
+    pub fn records(&self) -> &[ForceRecord] {
+        &self.records
+    }
+
+    /// How many rows the sheet holds below the header.
+    pub fn rows(&self) -> usize {
+        self.records.len()
+    }
+
+    /// Element numbers of the workbook, unique and in order.
+    pub fn elements(&self) -> &[u32] {
+        &self.elements
+    }
+
+    /// First and last element number, when the workbook holds a row.
+    pub fn element_range(&self) -> Option<(u32, u32)> {
+        let first = self.elements.first()?;
+        let last = self.elements.last()?;
+        Some((*first, *last))
+    }
+}
+
+/// Reads every workbook of a folder, in the order of their names.
+///
+/// A workbook that cannot be read stops the folder: a run over four of five
+/// workbooks would otherwise look complete.
+pub fn read_folder(folder: &Path) -> Result<Vec<Workbook>, Error> {
+    let entries = fs::read_dir(folder).map_err(|error| Error::Folder {
+        path: folder.to_path_buf(),
+        message: error.to_string(),
+    })?;
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| Error::Folder {
+            path: folder.to_path_buf(),
+            message: error.to_string(),
+        })?;
+        let path = entry.path();
+        if path.is_file() && is_workbook(&path) {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    if paths.is_empty() {
+        return Err(Error::NoWorkbooks {
+            path: folder.to_path_buf(),
+        });
+    }
+    paths.iter().map(|path| read_workbook(path)).collect()
+}
+
+/// Reads one workbook: the sheet, the header row and the rows below it.
+pub fn read_workbook(path: &Path) -> Result<Workbook, Error> {
+    let mut book = open_workbook_auto(path).map_err(|error| Error::Open {
+        path: path.to_path_buf(),
+        message: error.to_string(),
+    })?;
+    let (sheet, chosen_longest, range) = choose_sheet(&mut book, path)?;
+    let names = columns::required();
+    let Some(header) = locate_header(&range, &names) else {
+        return Err(header_error(path, &sheet, &range, &names));
+    };
+    let extra = extra_columns(&range, &header);
+    let mut records = Vec::new();
+    let mut elements = BTreeSet::new();
+    for (offset, row) in range.rows().enumerate().skip(header.line + 1) {
+        if row.iter().all(|cell| matches!(cell, Data::Empty)) {
+            continue;
+        }
+        let cell = Cell {
+            path,
+            sheet: &sheet,
+            line: offset + 1,
+        };
+        let mut forces = Forces::default();
+        for (force, position) in Force::ALL.into_iter().zip(header.forces) {
+            forces.set(force, cell.number(row, position, &force.header())?);
+        }
+        let record = ForceRecord {
+            element: cell.whole(row, header.element, "ЭЛЕМ")?,
+            load_case: cell.whole(row, header.load_case, "НС")?,
+            criterion: cell.whole(row, header.criterion, "КРТ")?,
+            side: cell.whole(row, header.side, "СТ")?,
+            group: text_at(row, header.group),
+            loadings: text_at(row, header.loadings),
+            forces,
+            extra: extra
+                .iter()
+                .map(|(position, name)| ExtraForce {
+                    header: name.clone(),
+                    value: numeric(cell_at(row, *position)),
+                })
+                .collect(),
+        };
+        elements.insert(record.element);
+        records.push(record);
+    }
+    let file = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(Workbook {
+        path: path.to_path_buf(),
+        file,
+        sheet,
+        chosen_longest,
+        header: header.texts,
+        records,
+        elements: elements.into_iter().collect(),
+    })
+}
+
+/// Where each column of the contract stands in the header row.
+struct Header {
+    /// Index of the header row in the sheet.
+    line: usize,
+    /// The row as the workbook spells it.
+    texts: Vec<String>,
+    /// Column of the element number.
+    element: usize,
+    /// Column of the load case.
+    load_case: usize,
+    /// Column of the criterion.
+    criterion: usize,
+    /// Column of the side.
+    side: usize,
+    /// Column of the load group.
+    group: usize,
+    /// Column of the set of loadings.
+    loadings: usize,
+    /// Columns of the six forces, in the order of [`Force::ALL`].
+    forces: [usize; 6],
+}
+
+/// Finds the row that names every column of the contract.
+fn locate_header(range: &Range<Data>, names: &[String]) -> Option<Header> {
+    for (line, row) in range.rows().enumerate() {
+        let mut columns: HashMap<String, usize> = HashMap::new();
+        let mut texts: Vec<String> = Vec::new();
+        for (position, cell) in row.iter().enumerate() {
+            let text = text_of(cell).unwrap_or_default();
+            if let Some(name) = text_of(cell) {
+                columns.entry(name).or_insert(position);
+            }
+            texts.push(text);
+        }
+        if !names.iter().all(|name| columns.contains_key(name)) {
+            continue;
+        }
+        let at = |name: &str| columns.get(name).copied();
+        let mut forces = [0usize; 6];
+        for (slot, force) in forces.iter_mut().zip(Force::ALL) {
+            *slot = at(&force.header())?;
+        }
+        return Some(Header {
+            line,
+            texts,
+            element: at("ЭЛЕМ")?,
+            load_case: at("НС")?,
+            criterion: at("КРТ")?,
+            side: at("СТ")?,
+            group: at("Г")?,
+            loadings: at("ЗАГРУЖЕНИЯ")?,
+            forces,
+        });
+    }
+    None
+}
+
+/// Columns of numbers the contract does not name, in the order of the sheet.
+///
+/// A column is one when its header is not a service name and at least one cell
+/// below it holds a number, so a wider export reads without a change of code.
+fn extra_columns(range: &Range<Data>, header: &Header) -> Vec<(usize, String)> {
+    let required = columns::required();
+    let mut extra = Vec::new();
+    for (position, name) in header.texts.iter().enumerate() {
+        if name.is_empty() || required.contains(name) || columns::is_service(name) {
+            continue;
+        }
+        let holds_a_number = range
+            .rows()
+            .skip(header.line + 1)
+            .any(|row| numeric(cell_at(row, position)).is_some());
+        if holds_a_number {
+            extra.push((position, name.clone()));
+        }
+    }
+    extra
+}
+
+/// The error of a sheet whose header names no row of the contract.
+fn header_error(path: &Path, sheet: &str, range: &Range<Data>, names: &[String]) -> Error {
+    let found: Vec<String> = range
+        .rows()
+        .find(|row| row.iter().any(|cell| !matches!(cell, Data::Empty)))
+        .map(|row| row.iter().filter_map(text_of).collect())
+        .unwrap_or_default();
+    let missing = names
+        .iter()
+        .filter(|name| !found.contains(name))
+        .cloned()
+        .collect();
+    Error::Header {
+        path: path.to_path_buf(),
+        sheet: sheet.to_string(),
+        missing,
+        found,
+    }
+}
+
+/// A workbook opened without a guess about its format.
+type Book = Sheets<std::io::BufReader<std::fs::File>>;
+
+/// The sheet to read: `Стержни`, or the longest one with the fact reported.
+fn choose_sheet(book: &mut Book, path: &Path) -> Result<(String, bool, Range<Data>), Error> {
+    let names = book.sheet_names().to_vec();
+    if names.is_empty() {
+        return Err(Error::NoSheet {
+            path: path.to_path_buf(),
+        });
+    }
+    if names.iter().any(|name| name == columns::SHEET) {
+        let range = read_sheet(book, columns::SHEET, path)?;
+        return Ok((columns::SHEET.to_string(), false, range));
+    }
+    let mut longest: Option<(String, Range<Data>)> = None;
+    for name in names {
+        let range = read_sheet(book, &name, path)?;
+        let longer = longest
+            .as_ref()
+            .is_none_or(|(_, kept)| range.get_size().0 > kept.get_size().0);
+        if longer {
+            longest = Some((name, range));
+        }
+    }
+    match longest {
+        Some((name, range)) => Ok((name, true, range)),
+        None => Err(Error::NoSheet {
+            path: path.to_path_buf(),
+        }),
+    }
+}
+
+/// Reads one sheet, naming the sheet and the file when it cannot.
+fn read_sheet(book: &mut Book, name: &str, path: &Path) -> Result<Range<Data>, Error> {
+    book.worksheet_range(name).map_err(|error| Error::Sheet {
+        path: path.to_path_buf(),
+        sheet: name.to_string(),
+        message: error.to_string(),
+    })
+}
+
+/// The row and the place a refusal happened at.
+struct Cell<'a> {
+    path: &'a Path,
+    sheet: &'a str,
+    line: usize,
+}
+
+impl Cell<'_> {
+    /// Reads a cell that must hold a whole number, the way `ЭЛЕМ` does.
+    fn whole(&self, row: &[Data], position: usize, column: &str) -> Result<u32, Error> {
+        match cell_at(row, position) {
+            Data::Empty => Err(self.refuse(column, "an empty cell".to_string(), Wanted::Whole)),
+            Data::Int(value) => self.whole_number(column, *value as f64),
+            Data::Float(value) => self.whole_number(column, *value),
+            Data::String(text) => match text.trim().parse::<f64>() {
+                Ok(value) => self.whole_number(column, value),
+                Err(_) => Err(self.refuse(column, text.clone(), Wanted::Whole)),
+            },
+            other => Err(self.refuse(column, other.to_string(), Wanted::Whole)),
+        }
+    }
+
+    /// Reads a cell that holds a number or nothing.
+    fn number(&self, row: &[Data], position: usize, column: &str) -> Result<Option<f64>, Error> {
+        match cell_at(row, position) {
+            Data::Empty => Ok(None),
+            Data::Int(value) => Ok(Some(*value as f64)),
+            Data::Float(value) => Ok(Some(*value)),
+            Data::String(text) => match text.trim().parse::<f64>() {
+                Ok(value) => Ok(Some(value)),
+                Err(_) => Err(self.refuse(column, text.clone(), Wanted::Number)),
+            },
+            other => Err(self.refuse(column, other.to_string(), Wanted::Number)),
+        }
+    }
+
+    /// Accepts a number that can be an element, a load case or a side.
+    fn whole_number(&self, column: &str, value: f64) -> Result<u32, Error> {
+        if value >= 0.0 && value.fract() == 0.0 && value <= f64::from(u32::MAX) {
+            Ok(value as u32)
+        } else {
+            Err(self.refuse(column, value.to_string(), Wanted::Whole))
+        }
+    }
+
+    /// The refusal of one cell, with everything a reader needs to find it.
+    fn refuse(&self, column: &str, found: String, wanted: Wanted) -> Error {
+        Error::Row(Box::new(Refusal {
+            path: self.path.to_path_buf(),
+            sheet: self.sheet.to_string(),
+            row: self.line,
+            column: column.to_string(),
+            found,
+            wanted,
+        }))
+    }
+}
+
+/// The cell of a column, or an empty cell when the row is shorter.
+fn cell_at(row: &[Data], position: usize) -> &Data {
+    row.get(position).unwrap_or(&EMPTY)
+}
+
+/// The number of a cell, when it holds one.
+fn numeric(cell: &Data) -> Option<f64> {
+    match cell {
+        Data::Empty => None,
+        Data::Int(value) => Some(*value as f64),
+        Data::Float(value) => Some(*value),
+        Data::String(text) => text.trim().parse::<f64>().ok(),
+        _ => None,
+    }
+}
+
+/// The text of a cell, trimmed, when it holds one.
+fn text_of(cell: &Data) -> Option<String> {
+    cell.as_string()
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty())
+}
+
+/// The text of a cell of a row, or an empty string.
+fn text_at(row: &[Data], position: usize) -> String {
+    text_of(cell_at(row, position)).unwrap_or_default()
+}
+
+/// Whether a path names a workbook of the export.
+fn is_workbook(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("xlsx"))
+}

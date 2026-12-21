@@ -24,6 +24,12 @@ struct Cli {
 enum Command {
     /// Start the automation interface on standard input and output.
     Mcp,
+    /// Print what the reader finds in a folder of workbooks, and write nothing.
+    Read {
+        /// Folder that holds the workbooks of the governing combinations.
+        #[arg(long, value_name = "DIR")]
+        data: PathBuf,
+    },
     /// Print the version.
     Version,
 }
@@ -31,6 +37,13 @@ enum Command {
 fn main() {
     let cli = Cli::parse();
     match cli.command {
+        Command::Read { data } => match rsu_tools_cli::read(&data) {
+            Ok(()) => {}
+            Err(message) => {
+                eprintln!("read: {message}");
+                std::process::exit(1);
+            }
+        },
         Command::Version => println!("{}", env!("CARGO_PKG_VERSION")),
         Command::Mcp => {
             let roots = rsu_tools_cli::require_roots(

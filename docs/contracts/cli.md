@@ -7,16 +7,16 @@ window. The window calls the same engine crate; it holds no logic of its own.
 
 | Command | Does | Exit |
 |---|---|---|
-| `report --data <DIR> [--out <DIR>]` | reads the exports and writes the `.docx` | 0 on success |
-| `split --data <DIR> [--out <DIR>]` | reads the exports and writes the `.xlsx` | 0 on success |
-| `run --data <DIR> [--out <DIR>]` | both files in one pass | 0 on success |
+| `report --data <DIR> [--out <DIR>]` | reads the workbooks and writes the `.docx` | 0 on success |
+| `run --data <DIR> [--out <DIR>]` | the same in one pass, with the checks of the whole run | 0 on success |
 | `mcp` | automation interface on stdin and stdout | see below |
 | `version` | prints the version | 0 |
 
-- `--data` is the folder that holds `lira_tab/`. `--out` defaults to the
-  reports folder next to it (`rsu-config::reports_dir`).
+- `--data` is the folder that holds the workbooks of the governing combinations.
+  `--out` defaults to the reports folder next to it (`rsu-config::reports_dir`).
 - A path that does not exist is an error with the path in the message, not a
   run over an empty folder.
+- There is no `split`: this version builds one file, the report
 
 ## Automation interface
 

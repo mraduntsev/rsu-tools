@@ -3,61 +3,79 @@
 The files the tool reads. Every name below is resolved by `rsu-config`; no
 module spells a path itself.
 
+## What is read
+
+One folder of workbooks of the governing combinations — in the reference set,
+`example`, five files. The folder is chosen in the
+window or given to the command line. There is no other input: no model export,
+no marks table, no stiffness map.
+
 ## Folder layout
 
 ```
-<project>/
-  data/
-    lira_tab/                  text exports of the model
-    силы_с_жесткостью.csv     forces with stiffness, optional
-    xlsx/                      workbooks with governing forces
-  отчеты/                      output, next to data/
+<chosen folder>/
+  *.xlsx                      workbooks of the governing combinations
+отчеты/                       next to it, never inside
 ```
 
-The reports sit next to `data/`, not inside it: a second run must not pick up
-its own output as input.
+The output folder sits next to the data folder, not inside it: a second run must
+not pick up its own output as input.
 
-## Text exports in `data/lira_tab`
+## The workbook
 
-| File | Columns (0-based) | Holds |
-|---|---|---|
-| `uzly_koordinaty.txt` | 0,1,2,3 | node number, X, Y, Z in metres |
-| `elementy_tip_uzly.txt` | 0,1,2 | element number, type number, `node1,node2` |
-| `zhostkosti.txt` | — | stiffness number to type and profile |
-| `karta.txt` | — | stiffness to mark and section, fields split by a tab |
-| `марки_элементы.csv` | 0,3,2 | mark name, element number, stiffness number; `;` separator, at least 18 columns |
-| `vysotnye_otmetki.txt` | — | storey elevations |
+- One sheet per workbook holds the rows; its name is `Стержни`. When it is not
+  found, the longest sheet is read and the name is reported — the choice is
+  never silent.
+- The header row names the thirteen columns, in this order:
 
-- The marks table holds no section: the section comes from the stiffness map
-  through the stiffness number.
-- A tab separates a mark from its section inside the stiffness map, because
-  the section itself contains spaces (`200 x 50`).
-- Names of stiffnesses are typed by a person in the analysis model. They are
-  matched character by character: `Р5_С5` with a Cyrillic `С` is not
-  `P5_C5` with a Latin one, and a mismatch must fail, not pass quietly.
+  | Column | Holds |
+  |---|---|
+  | `ЭЛЕМ` | element number |
+  | `НС` | load case |
+  | `КРТ` | criterion (combination) |
+  | `СТ` | side |
+  | `КС` | load-case set |
+  | `Г` | load group, `A1`, `B1`, `D1` |
+  | `N, т` | axial force |
+  | `MK, т*м` | torque |
+  | `MY, т*м` | bending moment, y |
+  | `QZ, т` | shear, z |
+  | `MZ, т*м` | bending moment, z |
+  | `QY, т` | shear, y |
+  | `ЗАГРУЖЕНИЯ` | the set of loadings that produced the row |
 
-## Workbooks in `data/xlsx`
-
-- One sheet holds the governing forces; its name is given by the
-  configuration, and when it is not found the longest sheet is read.
-- The header row names the columns. Service columns carry numbers that are
-  identifiers, not forces: `КОЭ`, `ЭЛЕМ`, `НС`, `КРТ`, `СТ`, `КС`, `Г`,
-  `ЗАГРУЖЕНИЯ`. A force column is a column whose header is not a service name
-  and which has at least one number below it.
+- Service columns carry numbers that are identifiers, not forces: `КОЭ`,
+  `ЭЛЕМ`, `НС`, `КРТ`, `СТ`, `КС`, `Г`, `ЗАГРУЖЕНИЯ`, and any header ending with
+  `ЖЁСТКОСТЬ_№`, `СЕЧЕНИЕ_ТИП`, `МАТЕРИАЛ`, `ПОЛКА`, `СТЕНКА`. A force column
+  is a column whose header is not a service name and which has at least one
+  number below it, so a wider export reads without a change of code.
 - Column header format: `N, т` — the part before the comma is the force, the
-  part after is the unit. Synonyms of service names are folded to one name
-  before the decision (`коэ`/`кэ` to `КОЭ`).
-- A column whose header ends with `ЖЁСТКОСТЬ_№`, `СЕЧЕНИЕ_ТИП`, `МАТЕРИАЛ`,
-  `ПОЛКА`, `СТЕНКА` is service even though it holds numbers.
+  part after is the unit.
+- Synonyms of service names are folded to one name before the decision
+  (`коэ`/`кэ` to `КОЭ`).
 
-## Forces with stiffness
+## What the workbook does not hold
 
-`силы_с_жесткостью.csv` is an optional flat alternative to the workbooks: one
-row per element and combination, the axial force and the stiffness number in
-named columns. It is read when the folder of workbooks is absent.
+A mark, a section, a profile, a storey, a node number, coordinates. The export
+of the governing combinations is by element, and so is every table of the
+in a screen or in a test is a fact about nothing.
+
+## Not an input of this version
+
+| File | Was read by | Why not here |
+|---|---|---|
+| `uzly_koordinaty.txt`, `elementy_tip_uzly.txt` | `rsu-tab` | the export carries no nodes or bars |
+| `zhostkosti.txt`, `karta.txt` | `rsu-tab` | no stiffness, no section |
+| `марки_элементы.csv` | `rsu-tab` | no marks |
+| `vysotnye_otmetki.txt` | `rsu-split` | no storeys |
+| `силы_с_жесткостью.csv` | `rsu-xlsx` | the workbooks are the whole input |
+
+the original tool did. `rsu-config` still spells `data/lira_tab` and
+`марки_элементы.csv`; `U02` removes those two names together with the split tab,
+so the code holds no path of a file this version does not read.
 
 ## What is not an input
 
-- The analysis program itself. The tool never runs it and never writes into
-  its folder; the exports are the whole interface.
-- A file from a real project, in a test. Tests build their own model.
+- The analysis program itself. The tool never runs it and never writes into its
+  folder; the workbooks are the whole interface.
+- A file from a real project, in a test. Tests build their own workbook.

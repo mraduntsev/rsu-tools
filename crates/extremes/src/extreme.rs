@@ -100,9 +100,14 @@ fn order(record: &ForceRecord) -> (u32, u32, &str, u32) {
 }
 
 /// Whether one row comes before another in the order of the report.
-fn precedes(records: &[&ForceRecord], left: usize, right: usize) -> bool {
+pub(crate) fn precedes(records: &[&ForceRecord], left: usize, right: usize) -> bool {
+    compare(records, left, right) == std::cmp::Ordering::Less
+}
+
+/// The order of the report between two rows, by position among the rows.
+pub(crate) fn compare(records: &[&ForceRecord], left: usize, right: usize) -> std::cmp::Ordering {
     match (records.get(left), records.get(right)) {
-        (Some(left), Some(right)) => order(left) < order(right),
-        _ => left < right,
+        (Some(left), Some(right)) => order(left).cmp(&order(right)),
+        _ => left.cmp(&right),
     }
 }

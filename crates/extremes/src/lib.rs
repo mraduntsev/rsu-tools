@@ -12,7 +12,9 @@
 
 mod error;
 mod extreme;
+mod grouped;
 mod held;
+mod loading;
 mod statistics;
 
 use std::collections::BTreeSet;
@@ -21,7 +23,9 @@ use rsu_model::{Force, ForceRecord};
 
 pub use error::Error;
 pub use extreme::{Extreme, Kind};
+pub use grouped::{ByCriterion, ByGroup, CriterionRange, GroupRange};
 pub use held::{Held, Second};
+pub use loading::{DEFAULT_TOP, Donor, Loaded, Loading, Share, TOP_DONORS};
 pub use statistics::Statistics;
 
 /// The distance within which two values are the same value.
@@ -36,9 +40,13 @@ pub const TOLERANCE: f64 = 1e-6;
 pub struct Analysis {
     rows: usize,
     elements: usize,
+    groups: Vec<String>,
     extremes: Vec<Extreme>,
     statistics: Vec<Statistics>,
     held: Vec<Held>,
+    by_group: Vec<ByGroup>,
+    by_criterion: Vec<ByCriterion>,
+    loading: Loading,
 }
 
 impl Analysis {
@@ -87,6 +95,42 @@ impl Analysis {
     pub fn held_all(&self) -> &[Held] {
         &self.held
     }
+
+    /// The load groups of the rows, in the order of their names.
+    ///
+    /// A group that no force of the report carries is still here: the document
+    /// prints a dash for it rather than dropping a column, so two reports of
+    /// one model have the same shape.
+    pub fn groups(&self) -> &[String] {
+        &self.groups
+    }
+
+    /// The ends of a force by load group, when the rows carry the force.
+    pub fn by_group(&self, force: Force) -> Option<&ByGroup> {
+        self.by_group.iter().find(|group| group.force == force)
+    }
+
+    /// Every force by load group, in the order of the columns.
+    pub fn groups_all(&self) -> &[ByGroup] {
+        &self.by_group
+    }
+
+    /// The worst criteria of a force, when the rows carry the force.
+    pub fn by_criterion(&self, force: Force) -> Option<&ByCriterion> {
+        self.by_criterion
+            .iter()
+            .find(|criterion| criterion.force == force)
+    }
+
+    /// Every force by criterion, in the order of the columns.
+    pub fn criteria_all(&self) -> &[ByCriterion] {
+        &self.by_criterion
+    }
+
+    /// The most loaded rows and the elements behind them.
+    pub fn loading(&self) -> &Loading {
+        &self.loading
+    }
 }
 
 /// Analyses the rows of a run.
@@ -98,14 +142,29 @@ pub fn analyse<'a, I>(rows: I) -> Result<Analysis, Error>
 where
     I: IntoIterator<Item = &'a ForceRecord>,
 {
+    analyse_top(rows, DEFAULT_TOP)
+}
+
+/// Analyses the rows of a run and keeps the worst `top` criteria and rows.
+///
+/// The same as [`analyse`], with the length of the tables of the document. A
+/// `top` of zero is read as one: a table with no rows says nothing.
+pub fn analyse_top<'a, I>(rows: I, top: usize) -> Result<Analysis, Error>
+where
+    I: IntoIterator<Item = &'a ForceRecord>,
+{
+    let top = top.max(1);
     let records: Vec<&ForceRecord> = rows.into_iter().collect();
     if records.is_empty() {
         return Err(Error::NoRows);
     }
     let elements: BTreeSet<u32> = records.iter().map(|record| record.element).collect();
+    let groups: BTreeSet<String> = records.iter().map(|record| record.group.clone()).collect();
     let mut extremes = Vec::new();
     let mut statistics = Vec::new();
     let mut held = Vec::new();
+    let mut by_group = Vec::new();
+    let mut by_criterion = Vec::new();
     for force in Force::ALL {
         let values: Vec<(usize, f64)> = records
             .iter()
@@ -123,13 +182,23 @@ where
                 held.push(holder);
             }
         }
+        if let Some(sliced) = ByGroup::of(force, &records, &values) {
+            by_group.push(sliced);
+        }
+        if let Some(criteria) = ByCriterion::of(force, &records, &values, top) {
+            by_criterion.push(criteria);
+        }
         statistics.push(Statistics::of(force, &values));
     }
     Ok(Analysis {
         rows: records.len(),
         elements: elements.len(),
+        groups: groups.into_iter().collect(),
         extremes,
         statistics,
         held,
+        by_group,
+        by_criterion,
+        loading: Loading::of(&records, top),
     })
 }

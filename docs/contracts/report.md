@@ -44,7 +44,13 @@ What the report file must contain. The source of the numbers is
 
 - Four digits after the comma for a force, one for a percentage. The comma is
   the decimal separator, thousands are split by a non-breaking space
-  (`rsu-core::format_number`).
+  (`rsu-core::format_number`). The digits are held once, in
+  `rsu_core::FORCE_DIGITS`, `PERCENT_DIGITS` and `COUNT_DIGITS`: a caller that
+  writes a number of digits itself is a defect, and `rsu-tools-cli` fails its
+  test on one.
+- A percentage is written by `rsu_core::format_share`, which takes a share of
+  the whole (`0..=1`) and multiplies it by a hundred itself, so a caller cannot
+  forget the factor.
 - A value that is not there is an em dash. Zero means zero, and a dash means
   "no data"; the two are never mixed.
 - A percentage carries a sign and a non-breaking space before `%`, so the

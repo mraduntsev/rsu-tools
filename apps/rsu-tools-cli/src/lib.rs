@@ -96,7 +96,7 @@ pub fn extremes(folder: &Path) -> Result<(), String> {
             Some(second) => {
                 let margin = held.margin().unwrap_or(f64::NAN);
                 let tail = match held.share() {
-                    Some(share) => format!(", {}", margin_percent(share)),
+                    Some(share) => format!(", {}", rsu_core::format_share(1.0 - share)),
                     None => String::new(),
                 };
                 println!(
@@ -148,17 +148,7 @@ fn context(row: Option<&rsu_model::ForceRecord>) -> String {
 
 /// A force with the precision of the report.
 fn force_value(value: f64) -> String {
-    rsu_core::format_number(value, 4)
-}
-
-/// A share as a percentage, with the sign and the space that keeps it whole.
-fn percent(value: f64) -> String {
-    format!("{}\u{00A0}%", rsu_core::format_number(value, 1))
-}
-
-/// The part of the extreme that the second element does not hold, in percent.
-fn margin_percent(share: f64) -> String {
-    percent((1.0 - share) * 100.0)
+    rsu_core::format_number(value, rsu_core::FORCE_DIGITS)
 }
 
 /// A count of rows, with the word that agrees with it.
@@ -171,21 +161,59 @@ fn rows_word(value: usize) -> String {
 
 /// A count the way a reader expects it: grouped, with no decimals.
 fn count(value: usize) -> String {
-    rsu_core::format_number(value as f64, 0)
+    rsu_core::format_number(value as f64, rsu_core::COUNT_DIGITS)
 }
 
 /// A whole number, grouped the same way.
 fn whole(value: u32) -> String {
-    rsu_core::format_number(f64::from(value), 0)
+    rsu_core::format_number(f64::from(value), rsu_core::COUNT_DIGITS)
+}
+
+/// Finds calls of `format_number` whose digits are a literal.
+///
+/// The precision is written in `docs/contracts/report.md` and held by
+/// [`rsu_core`]; a number of digits written at the call site is a second copy
+/// of the contract, and the test below reports it with its value.
+pub fn literal_digits(source: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for (index, _) in source.match_indices("format_number(") {
+        let Some(rest) = source.get(index + "format_number(".len()..) else {
+            continue;
+        };
+        let Some((arguments, _)) = rest.split_once(')') else {
+            continue;
+        };
+        let Some((_, digits)) = arguments.rsplit_once(',') else {
+            continue;
+        };
+        let digits = digits.trim();
+        if digits.starts_with(|character: char| character.is_ascii_digit()) {
+            found.push(digits.to_string());
+        }
+    }
+    found
 }
 
 #[cfg(test)]
 mod tests {
-    use super::margin_percent;
+    use super::literal_digits;
 
     #[test]
-    fn the_margin_of_a_peak_is_the_rest_of_it_in_percent() {
-        assert_eq!(margin_percent(0.9676), "3,2\u{00A0}%");
-        assert_eq!(margin_percent(1.0), "0,0\u{00A0}%");
+    fn the_digits_of_a_number_come_from_the_contract_not_from_a_literal() {
+        let source = include_str!("lib.rs");
+        let production = source.split("#[cfg(test)]").next().unwrap_or_default();
+        let literals = literal_digits(production);
+        assert!(literals.is_empty(), "literal digits: {literals:?}");
+    }
+
+    #[test]
+    fn a_planted_literal_is_found() {
+        assert_eq!(
+            literal_digits("rsu_core::format_number(value, 4)"),
+            vec!["4".to_string()]
+        );
+        assert!(
+            literal_digits("rsu_core::format_number(value, rsu_core::FORCE_DIGITS)").is_empty()
+        );
     }
 }

@@ -12,7 +12,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rsu_extremes::{Analysis, Extreme, Held};
+use rsu_extremes::{Analysis, Extreme};
 use rsu_model::{Force, ForceRecord};
 
 pub use rsu_extremes::{DEFAULT_TOP, Error as AnalysisError};
@@ -226,6 +226,19 @@ pub enum Error {
         /// What is wrong with it.
         reason: String,
     },
+    /// The analysis names a row that the workbooks do not hold.
+    ///
+    /// The analysis names a row by its position among the rows it was made
+    /// over. A position the rows do not have cannot carry a value, and the peak
+    /// built from it would be missing from the window without a word.
+    Missing {
+        /// Force whose peak names the row.
+        force: Force,
+        /// Row of the model, counted from the first row of the first workbook.
+        row: usize,
+        /// How many rows the workbooks hold.
+        rows: usize,
+    },
     /// A workbook could not be read.
     ///
     /// The refusal keeps the fields of the reader — the workbook, the sheet,
@@ -262,6 +275,11 @@ impl std::fmt::Display for Error {
                     "the title {title:?} cannot name a file: {reason}"
                 )
             }
+            Error::Missing { force, row, rows } => write!(
+                formatter,
+                "the peak of {} names row {row} of the model, and the workbooks hold {rows} rows",
+                force.name()
+            ),
             Error::Read(error) => write!(formatter, "{error}"),
             Error::Analyse(error) => write!(formatter, "{error}"),
             Error::Size { path, message } => write!(
@@ -287,7 +305,10 @@ impl std::error::Error for Error {
             Error::Read(error) => Some(error),
             Error::Analyse(error) => Some(error),
             Error::Write(error) => Some(error),
-            Error::Data { .. } | Error::Title { .. } | Error::Size { .. } => None,
+            Error::Data { .. }
+            | Error::Title { .. }
+            | Error::Missing { .. }
+            | Error::Size { .. } => None,
         }
     }
 }
@@ -314,11 +335,9 @@ pub fn prepare(data: &Path) -> Result<Prepared, Error> {
         .iter()
         .map(|book| rsu_extremes::analyse(book.records()))
         .collect();
-    let analysis = {
-        let rows: Vec<&ForceRecord> = books.iter().flat_map(Workbook::records).collect();
-        rsu_extremes::analyse(rows.iter().copied()).map_err(Error::Analyse)?
-    };
-    let peak = peak(&books, &analysis);
+    let rows: Vec<&ForceRecord> = books.iter().flat_map(Workbook::records).collect();
+    let analysis = rsu_extremes::analyse(rows.iter().copied()).map_err(Error::Analyse)?;
+    let peak = peak(&books, &rows, &analysis)?;
     Ok(Prepared {
         books,
         analyses,
@@ -340,40 +359,67 @@ pub fn run(data: &Path, out: Option<&Path>, title: &str) -> Result<Run, Error> {
 }
 
 /// The extreme with the largest absolute value, and the element next to it.
-fn peak(books: &[Workbook], analysis: &Analysis) -> Option<Peak> {
-    let largest: &Extreme =
+///
+/// `rows` are the rows the analysis was made over, in the same order: the
+/// analysis names a row by its position among them, so a row it names that the
+/// slice does not hold cannot be shown. Answering `None` there would drop the
+/// peak of the window without a word, so it is a refusal.
+fn peak(
+    books: &[Workbook],
+    rows: &[&ForceRecord],
+    analysis: &Analysis,
+) -> Result<Option<Peak>, Error> {
+    let Some(largest) =
         analysis
             .extremes()
             .iter()
             .fold(None, |best: Option<&Extreme>, candidate| match best {
                 Some(best) if best.value.abs() >= candidate.value.abs() => Some(best),
                 _ => Some(candidate),
-            })?;
-    let held: &Held = analysis.held(largest.force, largest.kind)?;
-    let rows: Vec<&ForceRecord> = books.iter().flat_map(Workbook::records).collect();
-    let record = rows.get(largest.row).copied()?;
-    let second = held.second.and_then(|second| {
-        let at = rows.get(second.row).copied()?;
-        Some(SecondPlace {
-            element: second.element,
-            rows: rows
-                .iter()
-                .filter(|row| row.element == second.element)
-                .count(),
-            load_case: at.load_case,
-            criterion: at.criterion,
-            group: at.group.clone(),
-        })
-    });
-    Some(Peak {
+            })
+    else {
+        return Ok(None);
+    };
+    let Some(held) = analysis.held(largest.force, largest.kind) else {
+        return Ok(None);
+    };
+    let missing = |row: usize| Error::Missing {
+        force: largest.force,
+        row,
+        rows: rows.len(),
+    };
+    let record = rows
+        .get(largest.row)
+        .copied()
+        .ok_or_else(|| missing(largest.row))?;
+    let second = match held.second {
+        Some(second) => {
+            let at = rows
+                .get(second.row)
+                .copied()
+                .ok_or_else(|| missing(second.row))?;
+            Some(SecondPlace {
+                element: second.element,
+                rows: rows
+                    .iter()
+                    .filter(|row| row.element == second.element)
+                    .count(),
+                load_case: at.load_case,
+                criterion: at.criterion,
+                group: at.group.clone(),
+            })
+        }
+        None => None,
+    };
+    Ok(Some(Peak {
         force: largest.force,
         value: largest.value,
         element: record.element,
-        book: book_of(books, largest.row)?,
+        book: book_of(books, largest.row).ok_or_else(|| missing(largest.row))?,
         second,
         margin: held.margin(),
         share: held.margin_share(),
-    })
+    }))
 }
 
 /// File name of the workbook a row belongs to.
@@ -436,6 +482,39 @@ fn check_title(title: &str) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::check_title;
+
+    /// One row of the model, with `N` and nothing else.
+    fn row(element: u32, axial: f64) -> rsu_model::ForceRecord {
+        rsu_model::ForceRecord {
+            element,
+            load_case: 1,
+            criterion: 1,
+            side: 1,
+            group: "A1".to_string(),
+            loadings: "1".to_string(),
+            forces: rsu_model::Forces::new([Some(axial), None, None, None, None, None]),
+            extra: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_peak_whose_rows_are_gone_is_a_refusal() {
+        // The analysis names a row by its position among the rows it was made
+        // over. A slice that does not hold that position cannot carry the peak,
+        // and answering `None` would drop the peak of the window without a word.
+        let row = row(3465, 1056.1);
+        let rows = [&row];
+        let analysis = rsu_extremes::analyse(rows.iter().copied()).expect("one row");
+        let missing = match super::peak(&[], &[], &analysis) {
+            Err(super::Error::Missing { force, row, rows }) => Some((force, row, rows)),
+            _ => None,
+        };
+        assert_eq!(
+            missing,
+            Some((rsu_model::Force::N, 0, 0)),
+            "a peak without its row was accepted"
+        );
+    }
 
     #[test]
     fn a_title_of_the_reference_report_is_accepted() {

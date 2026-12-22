@@ -248,17 +248,21 @@ fn by_group(body: &mut Body, report: &Report<'_>) {
 
 /// 4. The worst criteria of every force.
 fn by_criterion(body: &mut Body, report: &Report<'_>) {
-    let Some(first) = report.analysis.criteria_all().first() else {
+    if report.analysis.criteria_all().is_empty() {
         return;
-    };
-    let top = first.top.len();
-    body.heading(2, &format!("{} (топ-{top})", Section::ByCriterion.name()));
+    }
+    body.heading(2, Section::ByCriterion.name());
     body.paragraph(
         "Для каждого усилия — критерии с наибольшим значением, размах внутри критерия и строка, \
 где максимум достигнут.",
     );
     for criteria in report.analysis.criteria_all() {
-        body.heading(3, &criteria.force.header());
+        // The count sits on the table it describes: a force with fewer criteria
+        // than the default keeps a heading that says how many rows it has.
+        body.heading(
+            3,
+            &format!("{} (топ-{})", criteria.force.header(), criteria.top.len()),
+        );
         let rows: Vec<Vec<String>> = criteria
             .top
             .iter()

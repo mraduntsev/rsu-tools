@@ -58,12 +58,19 @@ pub struct Loading {
     /// The elements that hold most of the rows of [`Loading::window`], the
     /// largest count first.
     pub donors: Vec<Donor>,
+    /// How many rows the count of the elements was taken over: [`DONOR_WINDOW`],
+    /// or every row of the set when the set is shorter than that.
+    window: usize,
 }
 
 impl Loading {
     /// How many rows the count of the elements was taken over.
+    ///
+    /// A set of three rows has a window of three, not of [`DONOR_WINDOW`]: the
+    /// sentence of the report that names the window must name the rows it
+    /// actually counted.
     pub fn window(&self) -> usize {
-        DONOR_WINDOW
+        self.window
     }
 
     /// Scores every row and keeps the worst `top` of them.
@@ -118,6 +125,7 @@ impl Loading {
         Self {
             rows: scored,
             donors,
+            window: records.len().min(DONOR_WINDOW),
         }
     }
 }

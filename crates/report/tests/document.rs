@@ -297,6 +297,68 @@ fn a_section_that_is_turned_off_is_not_written() {
 }
 
 #[test]
+fn the_numbers_of_the_prose_come_from_the_rows_they_describe() {
+    let rows = rows();
+    let three: Vec<&ForceRecord> = rows.iter().take(3).collect();
+    let analysis = analyse(three.iter().copied()).expect("three rows");
+    let books = vec![book("С3_Р3-2-1.xlsx", &three)];
+    let target = folder("prose-numbers").join(format!("{DEFAULT_TITLE}.docx"));
+    let report = Report {
+        books: &books,
+        rows: &three,
+        analysis: &analysis,
+        title: DEFAULT_TITLE,
+        generated: "22.12.2026 10:00",
+        sections: &Sections::all(),
+    };
+    report.write(&target).expect("a document");
+    let body = part(&target, "word/document.xml");
+    assert!(
+        body.contains("топ-3"),
+        "three rows are a window of three criteria and three rows"
+    );
+    assert!(
+        !body.contains("топ-100"),
+        "the window of the donors is the rows it counted, not the largest it can be"
+    );
+    assert!(
+        !body.contains("топ-5"),
+        "five is the default length of a table, not the count of this set"
+    );
+}
+
+#[test]
+fn the_numbers_in_the_criteria_headings_count_their_own_tables() {
+    let rows = vec![
+        row(1, 1, 1, "A1", &[(Force::N, -5.0), (Force::Mk, 1.0)]),
+        row(2, 1, 2, "A1", &[(Force::N, 3.0)]),
+        row(3, 1, 3, "A1", &[(Force::N, 10.0)]),
+    ];
+    let references: Vec<&ForceRecord> = rows.iter().collect();
+    let analysis = analyse(references.iter().copied()).expect("three rows");
+    let books = vec![book("С3_Р3-2-1.xlsx", &references)];
+    let target = folder("numbers-per-force").join(format!("{DEFAULT_TITLE}.docx"));
+    let report = Report {
+        books: &books,
+        rows: &references,
+        analysis: &analysis,
+        title: DEFAULT_TITLE,
+        generated: "22.12.2026 10:00",
+        sections: &Sections::all(),
+    };
+    report.write(&target).expect("a document");
+    let body = part(&target, "word/document.xml");
+    assert!(
+        body.contains("(топ-3)"),
+        "the axial force has three criteria"
+    );
+    assert!(
+        body.contains("(топ-1)"),
+        "the bending moment has one criterion, and its heading says so"
+    );
+}
+
+#[test]
 fn the_list_of_sections_in_the_title_block_names_only_the_sections_it_holds() {
     let sections = Sections::all().without(Section::Held);
     let path = document_of("list-without-held", &sections);

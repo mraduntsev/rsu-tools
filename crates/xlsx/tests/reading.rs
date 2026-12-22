@@ -366,6 +366,24 @@ fn the_books_of_a_folder_are_read_in_the_order_of_their_names() {
 }
 
 #[test]
+fn the_lock_file_of_an_open_workbook_is_not_a_workbook() {
+    let folder = folder("lock-file");
+    write(
+        &folder.join("С3_Р3-2.xlsx"),
+        &[(
+            "Стержни",
+            vec![header(), row(12621.0, Cell::Number(1056.1))],
+        )],
+    );
+    // Excel writes this beside a workbook it has open: two bytes of the name,
+    // then binary. It carries the extension of a workbook and no sheet.
+    fs::write(folder.join("~$С3_Р3-2.xlsx"), [0u8, 1, 2, 3]).expect("a lock file");
+    let books = read_folder(&folder).expect("one workbook");
+    let names: Vec<&str> = books.iter().map(|book| book.file()).collect();
+    assert_eq!(names, ["С3_Р3-2.xlsx"]);
+}
+
+#[test]
 fn a_workbook_that_stops_the_folder_stops_the_run() {
     let folder = folder("one-bad-of-two");
     write(

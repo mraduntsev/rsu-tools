@@ -80,7 +80,8 @@ impl Workbook {
 /// Reads every workbook of a folder, in the order of their names.
 ///
 /// A workbook that cannot be read stops the folder: a run over four of five
-/// workbooks would otherwise look complete.
+/// workbooks would otherwise look complete. The lock file Excel writes beside
+/// an open workbook is not one of them and is skipped.
 pub fn read_folder(folder: &Path) -> Result<Vec<Workbook>, Error> {
     let entries = fs::read_dir(folder).map_err(|error| Error::Folder {
         path: folder.to_path_buf(),
@@ -394,8 +395,20 @@ fn text_at(row: &[Data], position: usize) -> String {
     text_of(cell_at(row, position)).unwrap_or_default()
 }
 
+/// The prefix of the lock file Excel writes beside a workbook it has open.
+const LOCK_PREFIX: &str = "~$";
+
 /// Whether a path names a workbook of the export.
+///
+/// The lock file of an open workbook carries the extension of one
+/// (`~$С3_Р3-2.xlsx`) and holds no sheet, so opening it fails and takes the
+/// whole folder with it. It is not data and is skipped, like any other file.
 fn is_workbook(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("xlsx"))
+    let lock = path
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with(LOCK_PREFIX));
+    !lock
+        && path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("xlsx"))
 }

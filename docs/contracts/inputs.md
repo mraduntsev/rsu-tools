@@ -21,6 +21,10 @@ no marks table, no stiffness map.
 The output folder sits next to the data folder, not inside it: a second run must
 not pick up its own output as input.
 
+The lock file Excel writes beside a workbook it has open (`~$name.xlsx`) is not
+a workbook: it carries the extension of one and no sheet, so it is skipped and
+does not stop the folder.
+
 ## The workbook
 
 - One sheet per workbook holds the rows; its name is `Стержни`. When it is not

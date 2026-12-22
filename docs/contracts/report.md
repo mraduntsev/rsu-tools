@@ -73,6 +73,15 @@ prints it, and no screen counts tables of its own.
 - Units come from the column header of the export: `т` and `т*м` are written
   as they are, and a `*` is escaped so it does not turn into italics.
 
+## Text in the document
+
+- The text of a cell is written as it is, with the characters XML reserves
+  escaped. A character XML 1.0 forbids is dropped: it carries no text, and a
+  part that holds one is refused by every reader while the run reports that it
+  wrote a document.
+- A line feed inside a cell is a line break, not a space. A set of loadings
+  pasted from two lines stays two lines.
+
 ## Prohibited
 
 - A name of an analysis package, of its vendor or of its file format, in the

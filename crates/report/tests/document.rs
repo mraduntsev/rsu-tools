@@ -416,6 +416,53 @@ fn a_name_of_the_export_cannot_break_the_document() {
 }
 
 #[test]
+fn a_control_character_and_a_line_feed_do_not_break_the_document() {
+    let mut record = row(
+        1,
+        1,
+        1,
+        "A1\u{0}\u{7}\u{1b}",
+        &[(Force::N, 1.0), (Force::Mk, 2.0)],
+    );
+    record.loadings = "1...15\n22".to_string();
+    let rows = [record];
+    let references: Vec<&ForceRecord> = rows.iter().collect();
+    let analysis = analyse(references.iter().copied()).expect("one row");
+    let books = [Book {
+        file: "книга.xlsx".to_string(),
+        sheet: "Стержни".to_string(),
+        longest: false,
+        rows: 1,
+        elements: 1,
+        range: Some((1, 1)),
+    }];
+    let target = folder("control").join("управляющие.docx");
+    let report = Report {
+        books: &books,
+        rows: &references,
+        analysis: &analysis,
+        title: "управляющие",
+        generated: "21.12.2026 10:00",
+        sections: &Sections::all(),
+    };
+    report.write(&target).expect("a document");
+    let body = part(&target, "word/document.xml");
+    let forbidden: Vec<char> = body
+        .chars()
+        .filter(|character| matches!(character, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}'))
+        .collect();
+    assert!(
+        forbidden.is_empty(),
+        "characters XML 1.0 forbids: {forbidden:?}"
+    );
+    assert!(body.contains("A1"), "the text around them is kept");
+    assert!(
+        body.contains("<w:br/>"),
+        "the line feed is a break, not a space"
+    );
+}
+
+#[test]
 fn the_writer_answers_with_the_number_of_tables_the_package_carries() {
     let books = books();
     let rows = rows();

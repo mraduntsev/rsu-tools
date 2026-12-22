@@ -209,7 +209,7 @@ fn styled_run(text: &str, bold: bool, size: u32, color: &str) -> String {
     properties.push_str("</w:rPr>");
     format!(
         "<w:r>{properties}<w:t xml:space=\"preserve\">{}</w:t></w:r>",
-        escape(text)
+        run_text(text)
     )
 }
 
@@ -217,23 +217,65 @@ fn styled_run(text: &str, bold: bool, size: u32, color: &str) -> String {
 fn run(text: &str) -> String {
     format!(
         "<w:r><w:t xml:space=\"preserve\">{}</w:t></w:r>",
-        escape(text)
+        run_text(text)
     )
 }
 
-/// The text of a run, with the characters XML reserves.
-fn escape(text: &str) -> String {
+/// A line break of the text of a run, as a sibling of the text.
+///
+/// A line feed inside `<w:t>` is a space to a reader: the standard says that
+/// white space is collapsed unless it is preserved, and preserving it does not
+/// turn it into a break. A break is the element `<w:br/>`, which lives in the
+/// run and not in the text, so the text of a run is closed and reopened around
+/// it.
+const BREAK: &str = "</w:t><w:br/><w:t xml:space=\"preserve\">";
+
+/// The text of a run, with the characters XML reserves and with its breaks.
+///
+/// Two characters of a cell need more than a substitution:
+///
+/// - A character XML 1.0 forbids — `0x00`–`0x08`, `0x0B`, `0x0C`,
+///   `0x0E`–`0x1F`, `0xFFFE`, `0xFFFF` — makes the part invalid, so a reader
+///   refuses the whole document while the run reports that it wrote one. Such a
+///   character carries no text and is dropped.
+/// - A line feed is a break, not a space: a set of loadings pasted from two
+///   lines would otherwise read as one.
+///
+/// The function answers the *content* of a run, so a caller must place it
+/// between `<w:t>` and `</w:t>`.
+fn run_text(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for character in text.chars() {
+    let mut characters = text.chars().peekable();
+    while let Some(character) = characters.next() {
         match character {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
-            other => out.push(other),
+            '\r' => {
+                out.push_str(BREAK);
+                if characters.peek() == Some(&'\n') {
+                    characters.next();
+                }
+            }
+            '\n' => out.push_str(BREAK),
+            other if !forbidden(other) => out.push(other),
+            _ => {}
         }
     }
     out
+}
+
+/// Whether XML 1.0 forbids the character, so a reader refuses a part that holds
+/// it.
+///
+/// The list is the one of the standard, not a guess: a tab, a line feed and a
+/// carriage return are allowed, and a line feed is handled before this test.
+fn forbidden(character: char) -> bool {
+    matches!(
+        character,
+        '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}'
+    )
 }
 
 /// The seven parts of the package, in the order they are written.

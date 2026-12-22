@@ -31,8 +31,11 @@ What the report file must contain. The source of the numbers is
    reached (element, section, criterion, group, side, load cases).
 3. **By load group** — which group the peak belongs to.
 4. **By criterion** — which combination gives the peak, worst `top` rows.
-5. **Who holds the peak** — the element that reaches it and the margin to the
-   second one.
+5. **Who holds the peak** — the element that reaches it, the margin to the
+   second one measured in the direction of the extreme (a maximum above its
+   second element, a minimum below it, so the margin is never negative), and
+   the share the second one holds. The share is an em dash when the two point
+   the other way: a value of the opposite sign is not a share of the extreme.
 6. **Total loading of a row** — index `S`, the worst row that is not a peak
    of any single force.
 7. **Summary** — range, mean, σ, quartiles p25/p50/p75, tails p01/p99, share

@@ -39,19 +39,35 @@ pub struct Held {
 }
 
 impl Held {
-    /// The distance from the extreme to the second element, by absolute value.
+    /// The distance from the extreme to the second element, in the direction of
+    /// the extreme, so it is never negative.
+    ///
+    /// A maximum is above its second element and a minimum below it; the
+    /// distance is taken the same way round in both cases. Subtracting the
+    /// absolute values instead makes a maximum of `5` and a second element of
+    /// `-100` look like a margin of `-95`, which is not a distance.
     pub fn margin(&self) -> Option<f64> {
-        self.second
-            .map(|second| self.value.abs() - second.value.abs())
+        let second = self.second?;
+        Some(match self.kind {
+            Kind::Max => self.value - second.value,
+            Kind::Min => second.value - self.value,
+        })
     }
 
     /// How much of the extreme the second element holds, `0..=1`.
     ///
-    /// `None` when there is no second element, or when the extreme itself is
-    /// zero and the share would be a division by it.
+    /// `None` when there is no second element, when the extreme itself is zero
+    /// and the share would be a division by it, or when the two point the other
+    /// way: a value of the opposite sign is not a share of the extreme, and the
+    /// ratio of the absolute values would read as one.
     pub fn share(&self) -> Option<f64> {
         let second = self.second?;
         if self.value == 0.0 {
+            return None;
+        }
+        let opposite =
+            (self.value > 0.0 && second.value < 0.0) || (self.value < 0.0 && second.value > 0.0);
+        if opposite {
             return None;
         }
         Some(second.value.abs() / self.value.abs())

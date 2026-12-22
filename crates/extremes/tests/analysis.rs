@@ -165,7 +165,7 @@ fn two_elements_that_share_the_peak_leave_no_margin() {
 }
 
 #[test]
-fn the_smallest_value_is_held_by_its_own_element_with_a_margin_by_absolute_value() {
+fn the_smallest_value_is_held_by_its_own_element_with_a_margin_in_the_direction_of_the_minimum() {
     let rows = [row(1, 1, -5.0), row(2, 1, -4.0)];
     let analysis = analyse(&rows).expect("two rows");
     let held = analysis.held(Force::N, Kind::Min).expect("a holder");
@@ -221,4 +221,19 @@ fn the_forces_come_in_the_order_of_the_columns() {
         .map(|extreme| extreme.kind.name())
         .collect();
     assert_eq!(names, ["min", "max", "min", "max"]);
+}
+
+#[test]
+fn a_sign_change_is_the_distance_between_the_two_and_has_no_share() {
+    let rows = [row(1, 1, 5.0), row(2, 1, -100.0)];
+    let analysis = analyse(&rows).expect("two rows");
+    let max = analysis.held(Force::N, Kind::Max).expect("a maximum");
+    assert_eq!(max.value, 5.0);
+    assert_eq!(max.margin(), Some(105.0), "from 5 to -100");
+    assert_eq!(max.share(), None, "the second points the other way");
+    assert_eq!(max.margin_share(), None);
+    let min = analysis.held(Force::N, Kind::Min).expect("a minimum");
+    assert_eq!(min.value, -100.0);
+    assert_eq!(min.margin(), Some(105.0), "from -100 to 5");
+    assert_eq!(min.margin_share(), None);
 }

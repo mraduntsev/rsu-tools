@@ -119,6 +119,10 @@ pub fn read_workbook(path: &Path) -> Result<Workbook, Error> {
         return Err(header_error(path, &sheet, &range, &names));
     };
     let extra = extra_columns(&range, &header);
+    // The rows of a range are counted from its own first row, which is not the
+    // first row of the sheet when the sheet begins with empty rows. A refusal
+    // names the row the spreadsheet shows, so the start of the range is added.
+    let first = range.start().map_or(0, |(row, _)| row as usize);
     let mut records = Vec::new();
     let mut elements = BTreeSet::new();
     for (offset, row) in range.rows().enumerate().skip(header.line + 1) {
@@ -128,7 +132,7 @@ pub fn read_workbook(path: &Path) -> Result<Workbook, Error> {
         let cell = Cell {
             path,
             sheet: &sheet,
-            line: offset + 1,
+            line: first + offset + 1,
         };
         let mut forces = Forces::default();
         for (force, position) in Force::ALL.into_iter().zip(header.forces) {
@@ -170,7 +174,7 @@ pub fn read_workbook(path: &Path) -> Result<Workbook, Error> {
 
 /// Where each column of the contract stands in the header row.
 struct Header {
-    /// Index of the header row in the sheet.
+    /// Index of the header row inside the range, counted from its first row.
     line: usize,
     /// The row as the workbook spells it.
     texts: Vec<String>,

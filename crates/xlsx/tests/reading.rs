@@ -215,6 +215,53 @@ fn a_row_whose_element_is_not_a_whole_number_is_an_error_with_its_row() {
 }
 
 #[test]
+fn a_refusal_names_the_row_number_of_the_sheet_not_the_offset_of_the_range() {
+    let path = folder("row-below-the-first").join("С3_Р3-2.xlsx");
+    // Two empty rows above the header: the range of the sheet begins at the
+    // third row, so the offset inside the range is not the row of the sheet.
+    write(
+        &path,
+        &[(
+            "Стержни",
+            vec![
+                Vec::new(),
+                Vec::new(),
+                header(),
+                row(12.5, Cell::Number(1056.1)),
+            ],
+        )],
+    );
+    match read_workbook(&path) {
+        Err(Error::Row(refusal)) => assert_eq!(
+            refusal.row, 4,
+            "the header is on row 3 of the sheet, so the row below it is row 4"
+        ),
+        other => panic!("expected a row error, got {other:?}"),
+    }
+}
+
+#[test]
+fn the_row_number_of_a_refusal_is_the_row_of_the_sheet_under_a_title() {
+    let path = folder("row-under-a-title").join("С3_Р3-2.xlsx");
+    write(
+        &path,
+        &[(
+            "Стержни",
+            vec![
+                vec![Cell::Text("Выгрузка РСУ")],
+                Vec::new(),
+                header(),
+                row(12.5, Cell::Number(1056.1)),
+            ],
+        )],
+    );
+    match read_workbook(&path) {
+        Err(Error::Row(refusal)) => assert_eq!(refusal.row, 4, "the header is on row 3"),
+        other => panic!("expected a row error, got {other:?}"),
+    }
+}
+
+#[test]
 fn a_text_in_a_force_column_is_an_error_with_the_text() {
     let path = folder("text-in-force").join("С3_Р3-2.xlsx");
     write(

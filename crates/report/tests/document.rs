@@ -297,6 +297,103 @@ fn a_section_that_is_turned_off_is_not_written() {
 }
 
 #[test]
+fn a_base_within_the_tolerance_of_zero_gives_no_share() {
+    let base_rows = vec![row(1, 1, 1, "A1", &[(Force::N, 1e-12)])];
+    let base_references: Vec<&ForceRecord> = base_rows.iter().collect();
+    let rows = vec![row(1, 1, 1, "A1", &[(Force::N, 1.0)])];
+    let references: Vec<&ForceRecord> = rows.iter().collect();
+    let books = vec![
+        book("С3_Р3-2-1.xlsx", &base_references),
+        book("С3_Р3-2.xlsx", &references),
+    ];
+    let all: Vec<&ForceRecord> = base_references
+        .iter()
+        .chain(references.iter())
+        .copied()
+        .collect();
+    let analysis = analyse(all.iter().copied()).expect("two rows");
+    let target = folder("tolerance-share").join(format!("{DEFAULT_TITLE}.docx"));
+    let report = Report {
+        books: &books,
+        rows: &all,
+        analysis: &analysis,
+        title: DEFAULT_TITLE,
+        generated: "22.12.2026 10:00",
+        sections: &Sections::all(),
+    };
+    report.write(&target).expect("a document");
+    let body = part(&target, "word/document.xml");
+    let header = [
+        "файл",
+        "усилие",
+        "строк",
+        "min",
+        "max",
+        "размах",
+        "Δmax",
+        "Δmin",
+    ];
+    let row = table_rows(&body, &header)
+        .into_iter()
+        .find(|cells| cells.first().map(String::as_str) == Some("С3_Р3-2.xlsx"))
+        .expect("the second file in the comparison");
+    assert_eq!(
+        row.get(6).map(String::as_str),
+        Some("—"),
+        "a base of 1e-12 is a zero, so there is no share to write"
+    );
+}
+
+#[test]
+fn a_mean_within_the_tolerance_of_zero_gives_no_ratio() {
+    let rows = vec![
+        row(1, 1, 1, "A1", &[(Force::N, -1.0)]),
+        row(2, 1, 2, "A1", &[(Force::N, 1.0)]),
+        row(3, 1, 3, "A1", &[(Force::N, 1e-9)]),
+    ];
+    let references: Vec<&ForceRecord> = rows.iter().collect();
+    let analysis = analyse(references.iter().copied()).expect("three rows");
+    let books = vec![book("С3_Р3-2-1.xlsx", &references)];
+    let target = folder("tolerance-ratio").join(format!("{DEFAULT_TITLE}.docx"));
+    let report = Report {
+        books: &books,
+        rows: &references,
+        analysis: &analysis,
+        title: DEFAULT_TITLE,
+        generated: "22.12.2026 10:00",
+        sections: &Sections::all(),
+    };
+    report.write(&target).expect("a document");
+    let body = part(&target, "word/document.xml");
+    let header = [
+        "усилие",
+        "ед",
+        "n",
+        "min",
+        "max",
+        "размах",
+        "среднее",
+        "σ",
+        "σ/ср",
+        "p25",
+        "p50",
+        "p75",
+        "p01",
+        "p99",
+        "~0",
+    ];
+    let row = table_rows(&body, &header)
+        .into_iter()
+        .find(|cells| cells.first().map(String::as_str) == Some("N"))
+        .expect("the axial force in the summary");
+    assert_eq!(
+        row.get(8).map(String::as_str),
+        Some("—"),
+        "a mean of 3e-10 is a zero, so the ratio has nothing to divide by"
+    );
+}
+
+#[test]
 fn the_numbers_of_the_prose_come_from_the_rows_they_describe() {
     let rows = rows();
     let three: Vec<&ForceRecord> = rows.iter().take(3).collect();

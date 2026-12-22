@@ -590,7 +590,10 @@ fn reason(error: &AnalysisError) -> &'static str {
 /// The change of a value against the value of the first file, as a share.
 fn change(value: f64, base: Option<f64>) -> String {
     match base {
-        Some(base) if base != 0.0 => format_delta((value - base) / base.abs()),
+        // A base within the tolerance of zero is a zero: a share of it is not a
+        // change of the value but a division by noise, and it prints as millions
+        // of percent. The dash is the answer `Share` and `Held` already give.
+        Some(base) if base.abs() > TOLERANCE => format_delta((value - base) / base.abs()),
         _ => "—".to_string(),
     }
 }
@@ -639,8 +642,11 @@ fn range(range: Option<(u32, u32)>) -> String {
 }
 
 /// The ratio of two values, as `σ/ср`.
+///
+/// A mean within [`TOLERANCE`] of zero is a zero: the ratio of the spread to it
+/// is the noise of the sum, not a property of the column.
 fn ratio(top: f64, bottom: f64) -> String {
-    if bottom == 0.0 {
+    if bottom.abs() <= TOLERANCE {
         return "—".to_string();
     }
     format_number(top / bottom.abs(), RATIO_DIGITS)

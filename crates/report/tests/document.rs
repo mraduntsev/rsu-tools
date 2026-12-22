@@ -234,6 +234,42 @@ fn a_number_carries_the_comma_and_the_grouping_of_the_contract() {
 }
 
 #[test]
+fn every_file_has_its_own_block_of_sections() {
+    let path = document("per-file");
+    let body = part(&path, "word/document.xml");
+    let blocks: Vec<&str> = body.split("Файл: ").skip(1).collect();
+    assert_eq!(blocks.len(), 2, "the document names one block per file");
+    for block in &blocks {
+        assert!(
+            block.contains(Section::Extremes.name()),
+            "a file has no section of its extremes"
+        );
+        assert!(
+            block.contains(Section::Summary.name()),
+            "a file has no summary"
+        );
+        assert!(
+            block.contains("Усилия:"),
+            "a file does not name the forces it carries"
+        );
+    }
+    // The first file holds 1 000,0000 as its largest N; the 1 056,1000 belongs to
+    // the second one and must not be read as the peak of the first.
+    assert!(
+        blocks[0].contains("1\u{00A0}000,0000"),
+        "the first block does not carry the peak of the first file"
+    );
+    assert!(
+        !blocks[0].contains("1\u{00A0}056,1000"),
+        "the first block carries the peak of another file"
+    );
+    assert!(
+        blocks[1].contains("1\u{00A0}056,1000"),
+        "the second block does not carry the peak of the second file"
+    );
+}
+
+#[test]
 fn the_row_of_a_peak_carries_all_six_forces_with_their_change() {
     let path = document("adjacent");
     let body = part(&path, "word/document.xml");
@@ -241,10 +277,12 @@ fn the_row_of_a_peak_carries_all_six_forces_with_their_change() {
     let Some(first) = rows.first() else {
         panic!("the document has no table of the adjacent forces");
     };
-    // The peak of N is 203,3000 at element 3465 and 1 056,1000 at 12621; the
-    // change is 852,8000, and MK of those two rows is -15,4700 and 23,9440.
-    assert_eq!(first, &["N", "203,3000", "1\u{00A0}056,1000", "852,8000"]);
-    let second: Vec<String> = ["MK", "-15,4700", "23,9440", "39,4140"]
+    // The first file holds N 447,0800, 1 000,0000 and 203,3000: its own ends are
+    // 203,3000 at element 3465 and 1 000,0000 at 3453, and the change is 796,7000.
+    // The 1 056,1000 of the second file is not a number of the first one, so the
+    // table of the first file must not name it.
+    assert_eq!(first, &["N", "203,3000", "1\u{00A0}000,0000", "796,7000"]);
+    let second: Vec<String> = ["MK", "-15,4700", "23,9240", "39,3940"]
         .iter()
         .map(|cell| (*cell).to_string())
         .collect();

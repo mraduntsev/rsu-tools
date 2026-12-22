@@ -25,7 +25,22 @@ What the report file must contain. The source of the numbers is
 
 ## Sections, in this order
 
-1. **Files read** — name, sheet, rows, elements, element range.
+The document is a title block, then one block per file, then the comparison of
+the set. A block of a file answers about that file: the run reads several
+workbooks, and an extreme of the set is not an extreme of any one of them. The
+reference tool writes the same shape — `md_head` and the sections of every
+dataset in turn, then one comparison (`the original tool`,
+`build_markdown`) — and the document of the reference set is
+`.artifacts/ex/example/Экстремумы_РСУ.md`.
+
+A block of a file is its heading `Файл: <name>.xlsx` and four lines: sheet,
+rows, elements with the range of their numbers, and the forces it carries with
+their units. Sections 2 to 7 follow, about that file.
+
+1. **Files read** — name, sheet, rows, elements, element range. Once, before the
+   blocks: it is the list of what the run read, and a block that named itself
+   would answer the same question twice. A file whose rows gave no analysis
+   keeps its row here with the reason.
 2. **Governing values and the row they come from** — for every force, min,
    max, range, mean, `|max|`; and the full row of the record where each is
    reached (element, section, criterion, group, side, load cases).
@@ -40,19 +55,21 @@ What the report file must contain. The source of the numbers is
    of any single force.
 7. **Summary** — range, mean, σ, quartiles p25/p50/p75, tails p01/p99, share
    of zeros.
-8. **Comparison** — only when more than one file was read: percentages
-   against the first file. The heading counts the files the table holds, not the
-   files that were read: a file whose rows say nothing is named below the table
-   with the reason, so a file that could not be compared does not read as a file
-   that was not read. The analysis of a file is made once, by the run, and the
-   writer does not compute it again.
+8. **Comparison** — once, after the blocks, and only when more than one file was
+   read: percentages against the first file. The heading counts the files the
+   table holds, not the files that were read: a file whose rows say nothing is
+   named below the table with the reason, so a file that could not be compared
+   does not read as a file that was not read. The analysis of a file is made
+   once, by the run, and the writer does not compute it again.
 
 A run writes the sections the caller asks for, and three of them are not a
 choice: 1, 2 and 7 are written always. A document that does not say what it read
 or what the numbers are is not a report. Section 8 is written when more than one
-file was read. The writer answers with the number of tables it put into the
-package, and that number is the only count of tables in the program: the window
-prints it, and no screen counts tables of its own.
+file was read. A section is left out of a block when that file cannot fill it,
+so a block of a file with no load groups does not promise them. The writer
+answers with the number of tables it put into the package, and that number is
+the only count of tables in the program: the window prints it, and no screen
+counts tables of its own.
 
 ## Numbers in the document
 

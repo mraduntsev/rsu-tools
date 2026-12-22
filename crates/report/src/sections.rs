@@ -18,34 +18,121 @@ use crate::{Book, PRODUCT, PURPOSE, Report, Section};
 /// A section is written when the caller kept it and the rows can fill it
 /// ([`Report::holds`]); the second answer is the same one the window greys a
 /// check box by, so the two cannot disagree.
+///
+/// The numbers of a file are the numbers of that file. The run reads several
+/// workbooks, and an extreme of the set is not an extreme of any one of them: a
+/// document that named the largest `N` of five files under the heading of one
+/// file would answer about the model while claiming to answer about the file.
+/// The reference tool writes one block per dataset for the same reason
+/// (`the original tool`, `build_markdown`: `md_head` and
+/// the sections of every dataset in turn). The files table and the comparison
+/// are about the set, and they are written once.
 pub(crate) fn body(report: &Report<'_>) -> Body {
     let mut body = Body::new();
     title_block(&mut body, report);
     if report.holds(Section::Files) {
         files(&mut body, report);
     }
-    if report.holds(Section::Extremes) {
-        governing(&mut body, report);
-    }
-    if report.holds(Section::ByGroup) {
-        by_group(&mut body, report);
-    }
-    if report.holds(Section::ByCriterion) {
-        by_criterion(&mut body, report);
-    }
-    if report.holds(Section::Held) {
-        held(&mut body, report);
-    }
-    if report.holds(Section::Loading) {
-        loading(&mut body, report);
-    }
-    if report.holds(Section::Summary) {
-        summary(&mut body, report);
+    for part in parts(report) {
+        file_block(&mut body, report, &part);
     }
     if report.holds(Section::Comparison) {
         comparison(&mut body, report);
     }
     body
+}
+
+/// One file of the document: its rows and the analysis of those rows.
+struct Part<'a> {
+    book: &'a Book,
+    rows: &'a [&'a ForceRecord],
+    analysis: Result<&'a Analysis, &'a AnalysisError>,
+}
+
+/// The files, each with the rows and the analysis that belong to it.
+///
+/// The rows of the report are the rows of the books in the order the books were
+/// read, and [`Report::write`] refuses a set that does not match, so a book's
+/// rows are the next `book.rows` of them.
+fn parts<'a>(report: &'a Report<'_>) -> Vec<Part<'a>> {
+    let mut first: usize = 0;
+    report
+        .books
+        .iter()
+        .map(|book| {
+            let end = first.saturating_add(book.rows);
+            let rows = report.rows.get(first..end).unwrap_or_default();
+            first = end;
+            Part {
+                book,
+                rows,
+                analysis: book.analysis.as_ref(),
+            }
+        })
+        .collect()
+}
+
+/// One file: what it holds, and every section about it.
+///
+/// The section headings are the same words as in the contract, at the level
+/// below the file, so the document reads as a list of files, each with its own
+/// sections, and the comparison of the set closes it.
+fn file_block(body: &mut Body, report: &Report<'_>, part: &Part<'_>) {
+    body.rule();
+    body.heading(1, &format!("Файл: {}", part.book.file));
+    body.bullet(&format!("Лист: {}", sheet(part.book)));
+    body.bullet(&format!("Строк: {}", count(part.book.rows)));
+    body.bullet(&format!("Элементов: {}", with_range(part.book)));
+    let analysis = match part.analysis {
+        Ok(analysis) => analysis,
+        Err(error) => {
+            body.paragraph(&format!("Не разобран: {}.", reason(error)));
+            return;
+        }
+    };
+    body.bullet(&format!("Усилия: {}", forces(analysis)));
+    if report.holds(Section::Extremes) {
+        governing(body, analysis, part.rows);
+    }
+    if report.holds(Section::ByGroup) {
+        by_group(body, analysis);
+    }
+    if report.holds(Section::ByCriterion) {
+        by_criterion(body, analysis, part.rows);
+    }
+    if report.holds(Section::Held) {
+        held(body, analysis);
+    }
+    if report.holds(Section::Loading) {
+        loading(body, analysis, part.rows);
+    }
+    if report.holds(Section::Summary) {
+        summary(body, analysis);
+    }
+}
+
+/// The elements of a file, with the range of their numbers when it has one.
+fn with_range(book: &Book) -> String {
+    match book.range {
+        Some(_) => format!("{} (диапазон {})", count(book.elements), range(book.range)),
+        None => count(book.elements),
+    }
+}
+
+/// The forces a file carries, as the export spells them: `N [т], MK [т*м]`.
+fn forces(analysis: &Analysis) -> String {
+    let named: Vec<String> = Force::ALL
+        .iter()
+        .filter(|force| {
+            analysis.extreme(**force, Kind::Min).is_some()
+                || analysis.extreme(**force, Kind::Max).is_some()
+        })
+        .map(|force| format!("{} [{}]", force.name(), force.unit()))
+        .collect();
+    if named.is_empty() {
+        return "—".to_string();
+    }
+    named.join(", ")
 }
 
 /// The title, the requisites of the report and what it holds.
@@ -122,20 +209,23 @@ fn files(body: &mut Body, report: &Report<'_>) {
 }
 
 /// 2. The governing values and the row they come from.
-fn governing(body: &mut Body, report: &Report<'_>) {
+fn governing(body: &mut Body, analysis: &Analysis, rows: &[&ForceRecord]) {
+    if analysis.extremes().is_empty() {
+        return;
+    }
     body.heading(2, Section::Extremes.name());
     body.paragraph(
         "Для каждого усилия — его концы, строка, где они достигнуты, и сколько строк их достигают.",
     );
     for force in Force::ALL {
         let (Some(low), Some(high)) = (
-            report.analysis.extreme(force, Kind::Min),
-            report.analysis.extreme(force, Kind::Max),
+            analysis.extreme(force, Kind::Min),
+            analysis.extreme(force, Kind::Max),
         ) else {
             continue;
         };
         body.heading(3, &force.header());
-        if let Some(statistics) = report.analysis.statistics(force) {
+        if let Some(statistics) = analysis.statistics(force) {
             body.paragraph(&format!(
                 "min {} · max {} · размах {} · среднее {} · |max| {}",
                 force_value(low.value),
@@ -145,26 +235,26 @@ fn governing(body: &mut Body, report: &Report<'_>) {
                 force_value(low.value.abs().max(high.value.abs()))
             ));
         }
-        let rows: Vec<Vec<String>> = [low, high]
+        let rows_of_extreme: Vec<Vec<String>> = [low, high]
             .iter()
             .map(|extreme| {
                 vec![
                     extreme.kind.name().to_string(),
                     force_value(extreme.value),
-                    context(report.rows.get(extreme.row).copied()),
+                    context(rows.get(extreme.row).copied()),
                     count(extreme.ties),
                 ]
             })
             .collect();
         body.table(
             &["", "значение", "где достигнуто", "строк-совпадений"],
-            &rows,
+            &rows_of_extreme,
             &[Align::Left, Align::Right, Align::Left, Align::Right],
         );
         adjacent(
             body,
-            report.rows.get(low.row).copied(),
-            report.rows.get(high.row).copied(),
+            rows.get(low.row).copied(),
+            rows.get(high.row).copied(),
         );
     }
 }
@@ -201,8 +291,11 @@ fn adjacent(body: &mut Body, low: Option<&ForceRecord>, high: Option<&ForceRecor
 }
 
 /// 3. The ends of every force inside every load group.
-fn by_group(body: &mut Body, report: &Report<'_>) {
-    let groups = report.analysis.groups();
+fn by_group(body: &mut Body, analysis: &Analysis) {
+    let groups = analysis.groups();
+    if groups.is_empty() || analysis.groups_all().is_empty() {
+        return;
+    }
     body.heading(
         2,
         &format!("{} (от чего зависит пик)", Section::ByGroup.name()),
@@ -217,7 +310,7 @@ fn by_group(body: &mut Body, report: &Report<'_>) {
     header.push("группа max".to_string());
     header.push("перепад".to_string());
     let mut rows: Vec<Vec<String>> = Vec::new();
-    for sliced in report.analysis.groups_all() {
+    for sliced in analysis.groups_all() {
         let mut cells = vec![sliced.force.name().to_string()];
         for group in groups {
             cells.push(match sliced.group(group) {
@@ -247,8 +340,8 @@ fn by_group(body: &mut Body, report: &Report<'_>) {
 }
 
 /// 4. The worst criteria of every force.
-fn by_criterion(body: &mut Body, report: &Report<'_>) {
-    if report.analysis.criteria_all().is_empty() {
+fn by_criterion(body: &mut Body, analysis: &Analysis, rows: &[&ForceRecord]) {
+    if analysis.criteria_all().is_empty() {
         return;
     }
     body.heading(2, Section::ByCriterion.name());
@@ -256,7 +349,7 @@ fn by_criterion(body: &mut Body, report: &Report<'_>) {
         "Для каждого усилия — критерии с наибольшим значением, размах внутри критерия и строка, \
 где максимум достигнут.",
     );
-    for criteria in report.analysis.criteria_all() {
+    for criteria in analysis.criteria_all() {
         // The count sits on the table it describes: a force with fewer criteria
         // than the default keeps a heading that says how many rows it has.
         body.heading(
@@ -272,7 +365,7 @@ fn by_criterion(body: &mut Body, report: &Report<'_>) {
                     force_value(range.lo),
                     force_value(range.hi),
                     force_value(range.span()),
-                    context(report.rows.get(range.row).copied()),
+                    context(rows.get(range.row).copied()),
                 ]
             })
             .collect();
@@ -291,14 +384,16 @@ fn by_criterion(body: &mut Body, report: &Report<'_>) {
 }
 
 /// 5. The element that holds each end, and the margin to the second one.
-fn held(body: &mut Body, report: &Report<'_>) {
+fn held(body: &mut Body, analysis: &Analysis) {
+    if analysis.held_all().is_empty() {
+        return;
+    }
     body.heading(2, Section::Held.name());
     body.paragraph(
         "Большой запас — экстремум держит один элемент; запас около нуля — его делят несколько \
 элементов, и отбрасывать «недонагруженный» нельзя.",
     );
-    let rows: Vec<Vec<String>> = report
-        .analysis
+    let rows: Vec<Vec<String>> = analysis
         .held_all()
         .iter()
         .map(|holder| {
@@ -352,15 +447,18 @@ fn held(body: &mut Body, report: &Report<'_>) {
 }
 
 /// 6. The rows that carry the most at once, and the elements behind them.
-fn loading(body: &mut Body, report: &Report<'_>) {
-    let loading = report.analysis.loading();
+fn loading(body: &mut Body, analysis: &Analysis, rows: &[&ForceRecord]) {
+    let loading = analysis.loading();
+    if loading.rows.is_empty() {
+        return;
+    }
     body.heading(2, Section::Loading.name());
     body.paragraph(&format!(
         "Индекс S = Σ |компонента| / |экстремум|, максимум {}. Конструкция работает на строку, а \
 не на отдельную компоненту: худшая строка обычно не является экстремумом ни по одному усилию.",
         count(Force::ALL.len())
     ));
-    let rows: Vec<Vec<String>> = loading
+    let cells: Vec<Vec<String>> = loading
         .rows
         .iter()
         .map(|loaded| {
@@ -380,14 +478,14 @@ fn loading(body: &mut Body, report: &Report<'_>) {
                 .join("  ");
             vec![
                 format_number(loaded.score, SCORE_DIGITS),
-                context(report.rows.get(loaded.row).copied()),
+                context(rows.get(loaded.row).copied()),
                 composition,
             ]
         })
         .collect();
     body.table(
         &["S", "строка", "состав"],
-        &rows,
+        &cells,
         &[Align::Right, Align::Left, Align::Left],
     );
     if !loading.donors.is_empty() {
@@ -405,13 +503,15 @@ fn loading(body: &mut Body, report: &Report<'_>) {
 }
 
 /// 7. The spread of every column.
-fn summary(body: &mut Body, report: &Report<'_>) {
+fn summary(body: &mut Body, analysis: &Analysis) {
+    if analysis.statistics_all().is_empty() {
+        return;
+    }
     body.heading(2, Section::Summary.name());
     body.paragraph(
         "~0 — доля строк, где усилие ≈ 0: разреженность компонента, а не его значимость.",
     );
-    let rows: Vec<Vec<String>> = report
-        .analysis
+    let rows: Vec<Vec<String>> = analysis
         .statistics_all()
         .iter()
         .map(|statistics| {

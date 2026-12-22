@@ -25,6 +25,13 @@ The lock file Excel writes beside a workbook it has open (`~$name.xlsx`) is not
 a workbook: it carries the extension of one and no sheet, so it is skipped and
 does not stop the folder.
 
+The workbooks are read in the order of their names, and a run of digits in a name
+is read as a number: `book2` comes before `book10`, where the order of a
+dictionary puts `book10` first. The comparison of the report is made against the
+first file, so this order decides which file that is. Text parts are compared
+without case, as the file system compares names; two names that differ only by
+case are ordered by the name as it is spelled.
+
 ## The workbook
 
 - One sheet per workbook holds the rows; its name is `Стержни`. When it is not

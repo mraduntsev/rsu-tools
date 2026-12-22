@@ -141,6 +141,24 @@ fn an_empty_force_cell_is_not_zero() {
 }
 
 #[test]
+fn workbooks_are_read_in_the_numeric_order_of_their_names() {
+    // A folder of workbooks is named by numbers: `book10` follows `book2`, and
+    // a lexicographic order would put it first. The comparison of the report is
+    // made against the first file, so the order decides which file that is.
+    let folder = folder("numeric-order");
+    for name in ["book10.xlsx", "book2.xlsx", "book1.xlsx"] {
+        let path = folder.join(name);
+        write(
+            &path,
+            &[("Стержни", vec![header(), row(1.0, Cell::Number(1.0))])],
+        );
+    }
+    let books = read_folder(&folder).expect("three workbooks");
+    let names: Vec<&str> = books.iter().map(|book| book.file()).collect();
+    assert_eq!(names, vec!["book1.xlsx", "book2.xlsx", "book10.xlsx"]);
+}
+
+#[test]
 fn a_text_cell_that_is_not_a_finite_number_is_a_refusal() {
     // `NaN` and `1e400` parse as `f64`: the first is not a number at all, the
     // second is past the largest one. Either would poison the column of every

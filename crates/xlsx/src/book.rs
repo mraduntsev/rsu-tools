@@ -98,13 +98,71 @@ pub fn read_folder(folder: &Path) -> Result<Vec<Workbook>, Error> {
             paths.push(path);
         }
     }
-    paths.sort();
+    paths.sort_by(|left, right| {
+        by_number(left)
+            .cmp(&by_number(right))
+            .then_with(|| left.cmp(right))
+    });
     if paths.is_empty() {
         return Err(Error::NoWorkbooks {
             path: folder.to_path_buf(),
         });
     }
     paths.iter().map(|path| read_workbook(path)).collect()
+}
+
+/// One run of a name: its digits as a number, the rest as text.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Part {
+    /// A run of characters that are not digits, folded to lower case.
+    Text(String),
+    /// A run of digits.
+    Number(u128),
+}
+
+/// The parts of a name, so `book2` comes before `book10`.
+///
+/// A folder of workbooks is named by numbers, and the order of a dictionary
+/// puts `book10` before `book2`: the comparison of the report is made against
+/// the first file, so the order decides which file that is. Digits are read as
+/// a number and everything else as text, and the text is folded to lower case
+/// because the file system compares names that way.
+fn by_number(path: &Path) -> Vec<Part> {
+    let name = path
+        .file_name()
+        .map_or_else(|| path.as_os_str(), |name| name);
+    let mut parts = Vec::new();
+    let mut text = String::new();
+    let mut digits = String::new();
+    for character in name.to_string_lossy().to_lowercase().chars() {
+        if character.is_ascii_digit() {
+            if !text.is_empty() {
+                parts.push(Part::Text(std::mem::take(&mut text)));
+            }
+            digits.push(character);
+        } else {
+            if !digits.is_empty() {
+                parts.push(Part::Number(number(&digits)));
+                digits.clear();
+            }
+            text.push(character);
+        }
+    }
+    if !digits.is_empty() {
+        parts.push(Part::Number(number(&digits)));
+    }
+    if !text.is_empty() {
+        parts.push(Part::Text(text));
+    }
+    parts
+}
+
+/// A run of digits as a number.
+///
+/// A run longer than `u128` is a number no workbook has, and it sorts after
+/// every one that fits instead of wrapping to a small one.
+fn number(digits: &str) -> u128 {
+    digits.parse().unwrap_or(u128::MAX)
 }
 
 /// Reads one workbook: the sheet, the header row and the rows below it.

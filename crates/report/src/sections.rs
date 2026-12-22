@@ -71,17 +71,17 @@ fn title_block(body: &mut Body, report: &Report<'_>) {
     );
     body.rule();
     body.heading(2, "Что в отчёте");
-    for item in [
-        "Экстремумы и контекст строк — min и max каждого усилия, строка, где они достигнуты, и все усилия этой строки;",
-        "По группам Г — от чего зависит пик: одна комбинация нагрузок или сама конструкция;",
-        "По критериям КРТ — какое сочетание даёт пик;",
-        "Кто держит экстремум — элемент-донор и запас до второго места;",
-        "Суммарная нагруженность строк — индекс S: худшая строка обычно не является экстремумом ни по одному усилию;",
-        "Сводка — размах, среднее, σ, квартили p25/p50/p75, хвосты p01/p99 и доля нулей.",
-    ] {
-        body.bullet(item);
+    // The list is the selection, not a text about it: a section that is turned
+    // off, or that the rows cannot fill, is not promised to the reader.
+    let held: Vec<Section> = Section::ALL
+        .into_iter()
+        .filter(|section| report.holds(*section))
+        .collect();
+    for (index, section) in held.iter().enumerate() {
+        let end = if index + 1 == held.len() { "." } else { ";" };
+        body.bullet(&format!("{} — {}{end}", section.name(), section.about()));
     }
-    if report.books.len() > 1 {
+    if report.holds(Section::Comparison) {
         body.paragraph("В конце — сводное сравнение с процентами от первого файла.");
     }
 }

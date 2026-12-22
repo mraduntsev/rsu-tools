@@ -297,6 +297,57 @@ fn a_section_that_is_turned_off_is_not_written() {
 }
 
 #[test]
+fn the_list_of_sections_in_the_title_block_names_only_the_sections_it_holds() {
+    let sections = Sections::all().without(Section::Held);
+    let path = document_of("list-without-held", &sections);
+    let body = part(&path, "word/document.xml");
+    assert!(
+        !body.contains("Кто держит экстремум"),
+        "the list of the title block names a section that was turned off"
+    );
+    assert!(
+        body.contains("Суммарная нагруженность строк"),
+        "the list of the title block lost a section that was left on"
+    );
+}
+
+#[test]
+fn the_note_about_the_comparison_follows_the_sections_it_names() {
+    let sections = Sections::all().without(Section::Comparison);
+    let path = document_of("without-comparison", &sections);
+    let body = part(&path, "word/document.xml");
+    assert!(
+        !body.contains("сводное сравнение"),
+        "the title block promises a comparison that the document does not hold"
+    );
+}
+
+#[test]
+fn the_list_of_sections_of_a_single_file_has_no_comparison() {
+    let books = books();
+    let rows = rows();
+    let references: Vec<&ForceRecord> = rows.iter().collect();
+    let one: Vec<Book> = books.iter().take(1).cloned().collect();
+    let only: Vec<&ForceRecord> = references.iter().take(3).copied().collect();
+    let analysis = analyse(only.iter().copied()).expect("three rows");
+    let target = folder("list-of-one-book").join(format!("{DEFAULT_TITLE}.docx"));
+    let report = Report {
+        books: &one,
+        rows: &only,
+        analysis: &analysis,
+        title: DEFAULT_TITLE,
+        generated: "22.12.2026 10:00",
+        sections: &Sections::all(),
+    };
+    report.write(&target).expect("a document");
+    let body = part(&target, "word/document.xml");
+    assert!(
+        !body.contains("Сравнение по файлам"),
+        "one file leaves nothing to compare, so the list must not name it"
+    );
+}
+
+#[test]
 fn the_files_and_the_peak_are_written_even_when_the_selection_omits_them() {
     let sections = Sections::all()
         .without(Section::Files)

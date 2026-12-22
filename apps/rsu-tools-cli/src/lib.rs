@@ -64,7 +64,7 @@ pub fn read(folder: &Path) -> Result<(), String> {
 /// the model, not about one file.
 pub fn extremes(folder: &Path) -> Result<(), String> {
     let books = rsu_xlsx::read_folder(folder).map_err(|error| error.to_string())?;
-    let rows: Vec<&rsu_model::ForceRecord> = books.iter().flat_map(|book| book.records()).collect();
+    let rows: Vec<&rsu_model::ForceRecord> = rsu_xlsx::rows(&books).collect();
     let analysis =
         rsu_extremes::analyse(rows.iter().copied()).map_err(|error| error.to_string())?;
     println!(

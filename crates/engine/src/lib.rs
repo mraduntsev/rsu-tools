@@ -98,8 +98,9 @@ pub struct SecondPlace {
 /// What a read found, before any document exists.
 ///
 /// The rows are not stored twice: they belong to the workbooks, and
-/// [`Prepared::rows`] walks them in the order the workbooks were read, which is
-/// the order the analysis names a row by.
+/// [`Prepared::rows`] walks them through `rsu_xlsx::rows`, the one walk of a
+/// folder, in the order the workbooks were read — the order the analysis names
+/// a row by.
 #[derive(Debug, Clone)]
 pub struct Prepared {
     books: Vec<Workbook>,
@@ -137,7 +138,7 @@ impl Prepared {
 
     /// The rows of every workbook, in the order the analysis names them by.
     pub fn rows(&self) -> impl Iterator<Item = &ForceRecord> {
-        self.books.iter().flat_map(Workbook::records)
+        rsu_xlsx::rows(&self.books)
     }
 
     /// The folder the document goes to when the caller names none.
@@ -335,7 +336,7 @@ pub fn prepare(data: &Path) -> Result<Prepared, Error> {
         .iter()
         .map(|book| rsu_extremes::analyse(book.records()))
         .collect();
-    let rows: Vec<&ForceRecord> = books.iter().flat_map(Workbook::records).collect();
+    let rows: Vec<&ForceRecord> = rsu_xlsx::rows(&books).collect();
     let analysis = rsu_extremes::analyse(rows.iter().copied()).map_err(Error::Analyse)?;
     let peak = peak(&books, &rows, &analysis)?;
     Ok(Prepared {
@@ -353,8 +354,12 @@ pub fn prepare(data: &Path) -> Result<Prepared, Error> {
 /// `out` is the folder of the report; without it the report goes next to the
 /// data folder (`rsu_config::Config::reports_dir_for`). This is [`prepare`] and
 /// [`Prepared::write`] in a row, which is the whole of the command line's run.
+///
+/// The title is checked by [`Prepared::write`], which is the one place that
+/// turns it into a file name: a second check here would be a second owner of
+/// the same rule, and a folder that is not there is the fact the reader has to
+/// fix first anyway.
 pub fn run(data: &Path, out: Option<&Path>, title: &str) -> Result<Run, Error> {
-    check_title(title)?;
     prepare(data)?.write(out, title, &Sections::all())
 }
 
@@ -514,6 +519,21 @@ mod tests {
             Some((rsu_model::Force::N, 0, 0)),
             "a peak without its row was accepted"
         );
+    }
+
+    /// The title is checked where the document is written, and the rows of the
+    /// model are walked by one function of the reader. A second spelling of
+    /// either fact is how the two drift apart: one run would check the title
+    /// twice and another would collect the rows in its own order.
+    #[test]
+    fn the_title_and_the_rows_have_one_owner_each() {
+        let source = include_str!("lib.rs");
+        let production = source.split("#[cfg(test)]").next().unwrap_or_default();
+        let calls = production.matches("check_title(").count()
+            - production.matches("fn check_title(").count();
+        assert_eq!(calls, 1, "check_title is called {calls} times in a run");
+        let walks = production.matches("flat_map(Workbook::records)").count();
+        assert_eq!(walks, 0, "the rows are walked here in {walks} places");
     }
 
     #[test]

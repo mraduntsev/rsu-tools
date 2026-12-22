@@ -230,7 +230,7 @@ fn governing(body: &mut Body, analysis: &Analysis, rows: &[&ForceRecord]) {
                 "min {} · max {} · размах {} · среднее {} · |max| {}",
                 force_value(low.value),
                 force_value(high.value),
-                force_value(high.value - low.value),
+                force_value(rsu_extremes::span(low.value, high.value)),
                 force_value(statistics.mean),
                 force_value(low.value.abs().max(high.value.abs()))
             ));
@@ -629,7 +629,7 @@ fn comparison(body: &mut Body, report: &Report<'_>) {
                 count(analysis.rows()),
                 force_value(low.value),
                 force_value(high.value),
-                force_value(high.value - low.value),
+                force_value(rsu_extremes::span(low.value, high.value)),
                 change(
                     high.value,
                     base.and_then(|base| base.extreme(force, Kind::Max))

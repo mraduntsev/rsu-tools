@@ -35,6 +35,15 @@ pub use statistics::Statistics;
 /// (`TOL = 1e-6`, `the original tool`).
 pub const TOLERANCE: f64 = 1e-6;
 
+/// The distance between the smallest and the largest value of a set.
+///
+/// The ends of a column, of a group and of a criterion are the same fact, and
+/// the report prints it as «размах»: one formula here, so two tables of one
+/// document cannot disagree about one number.
+pub fn span(lo: f64, hi: f64) -> f64 {
+    hi - lo
+}
+
 /// What one set of rows says about the six forces.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Analysis {
@@ -205,4 +214,28 @@ where
         by_criterion,
         loading: Loading::of(&records, top),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    /// The distance between the smallest and the largest value of a set is one
+    /// formula: the column, the group, the criterion and the report print the
+    /// same «размах», and two subtractions of the same ends drift apart at the
+    /// first change.
+    #[test]
+    fn the_span_of_a_set_is_computed_in_one_place() {
+        let mut formulas = 0;
+        for source in [
+            include_str!("lib.rs"),
+            include_str!("grouped.rs"),
+            include_str!("statistics.rs"),
+        ] {
+            let production = source.split("#[cfg(test)]").next().unwrap_or_default();
+            formulas += production.matches("hi - ").count();
+        }
+        assert_eq!(
+            formulas, 1,
+            "the span of a set is computed by {formulas} formulas"
+        );
+    }
 }

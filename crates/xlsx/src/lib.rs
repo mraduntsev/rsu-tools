@@ -11,6 +11,6 @@ mod book;
 mod columns;
 mod error;
 
-pub use book::{Workbook, read_folder, read_workbook};
+pub use book::{Workbook, read_folder, read_workbook, rows};
 pub use columns::{SHEET, is_service, required};
 pub use error::{Error, Refusal, Wanted};

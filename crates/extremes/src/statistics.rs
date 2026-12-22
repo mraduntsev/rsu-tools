@@ -36,7 +36,7 @@ pub struct Statistics {
 impl Statistics {
     /// The distance between the ends.
     pub fn range(&self) -> f64 {
-        self.hi - self.lo
+        crate::span(self.lo, self.hi)
     }
 
     /// Summarises a column.

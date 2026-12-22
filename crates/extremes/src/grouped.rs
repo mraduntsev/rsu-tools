@@ -25,7 +25,7 @@ pub struct GroupRange {
 impl GroupRange {
     /// The distance between the ends inside the group.
     pub fn span(&self) -> f64 {
-        self.hi - self.lo
+        crate::span(self.lo, self.hi)
     }
 }
 
@@ -59,7 +59,10 @@ impl ByGroup {
     /// The distance from the smallest value of one group to the largest of the
     /// other: how much the peak depends on the group.
     pub fn span(&self) -> Option<f64> {
-        Some(self.highest_group()?.hi - self.lowest_group()?.lo)
+        Some(crate::span(
+            self.lowest_group()?.lo,
+            self.highest_group()?.hi,
+        ))
     }
 
     /// The range of one group, when the group carries the force.
@@ -139,7 +142,7 @@ pub struct CriterionRange {
 impl CriterionRange {
     /// The distance between the ends under the criterion.
     pub fn span(&self) -> f64 {
-        self.hi - self.lo
+        crate::span(self.lo, self.hi)
     }
 }
 

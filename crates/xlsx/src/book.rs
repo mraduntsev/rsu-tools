@@ -77,6 +77,15 @@ impl Workbook {
     }
 }
 
+/// The rows of every workbook, in the order the workbooks were read.
+///
+/// This is the order the analysis names a row by and the order the report
+/// prints it in, so it is walked here and nowhere else: a second walk of the
+/// same folder could take another order and name another row.
+pub fn rows(books: &[Workbook]) -> impl Iterator<Item = &ForceRecord> {
+    books.iter().flat_map(Workbook::records)
+}
+
 /// Reads every workbook of a folder, in the order of their names.
 ///
 /// A workbook that cannot be read stops the folder: a run over four of five

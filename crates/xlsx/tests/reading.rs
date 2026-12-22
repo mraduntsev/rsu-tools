@@ -492,3 +492,23 @@ fn a_workbook_that_stops_the_folder_stops_the_run() {
         other => panic!("expected a header error, got {other:?}"),
     }
 }
+
+/// The rows of a folder are walked in one place: the engine, the command line
+/// and the report take the order of the model from the reader, so two of them
+/// cannot name row 7 of the model differently.
+#[test]
+fn the_rows_of_a_folder_are_walked_in_one_place() {
+    let mut walks = 0;
+    for source in [
+        include_str!("../src/book.rs"),
+        include_str!("../../engine/src/lib.rs"),
+        include_str!("../../../apps/rsu-tools-cli/src/lib.rs"),
+    ] {
+        let production = source.split("#[cfg(test)]").next().unwrap_or_default();
+        walks += production.matches("flat_map").count();
+    }
+    assert_eq!(
+        walks, 1,
+        "the rows of a folder are walked in {walks} places"
+    );
+}

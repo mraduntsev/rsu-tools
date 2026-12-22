@@ -133,4 +133,22 @@ mod tests {
             assert!(literals.is_empty(), "literal digits: {literals:?}");
         }
     }
+
+    /// The «размах» of a set is the span of `rsu-extremes`: a subtraction
+    /// written here would be a second formula for a number the reader meets in
+    /// two tables, and the two would drift apart at the first change.
+    #[test]
+    fn the_span_of_a_set_comes_from_rsu_extremes() {
+        let production = include_str!("sections.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or_default();
+        let inline = production.matches(".value - ").count();
+        assert_eq!(inline, 0, "the span is subtracted {inline} times here");
+        let called = production.matches("rsu_extremes::span(").count();
+        assert_eq!(
+            called, 2,
+            "the span of rsu-extremes is called {called} times"
+        );
+    }
 }

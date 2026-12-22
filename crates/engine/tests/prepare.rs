@@ -250,6 +250,10 @@ fn a_read_refusal_keeps_the_reader_behind_it() {
 fn a_title_refusal_has_no_cause_because_nothing_failed_before_it() {
     let folder = folder("cause-title");
     let data = folder.join("data");
+    // A folder the run can read: the title is refused where the document is
+    // written, so a folder with no workbook would refuse the read first and
+    // the test would be about the order of two refusals, not about the cause.
+    two_rows(&data);
     let error = rsu_engine::run(&data, None, "").expect_err("an empty title");
     assert!(matches!(error, Error::Title { .. }), "{error:?}");
     assert!(

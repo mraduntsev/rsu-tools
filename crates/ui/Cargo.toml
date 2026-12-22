@@ -8,6 +8,9 @@ rust-version.workspace = true
 
 [dependencies]
 egui = { workspace = true }
+rsu-core = { workspace = true }
+rsu-engine = { workspace = true }
+rsu-model = { workspace = true }
 
 [lints]
 workspace = true

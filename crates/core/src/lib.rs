@@ -25,6 +25,14 @@ pub const SCORE_DIGITS: usize = 3;
 /// Digits after the comma of a ratio of two values, such as `σ/ср`.
 pub const RATIO_DIGITS: usize = 2;
 
+/// Digits after the comma of a force on the screen.
+///
+/// The window is a different reader from the document: it answers "how much of
+/// the conclusion hangs on one row", and two digits are enough for that
+/// screen that writes its own number of digits is a defect, so the value lives
+/// here with the rest of the precision.
+pub const SCREEN_DIGITS: usize = 2;
+
 /// The sign of a percentage, with the space that keeps the number and the sign
 /// apart when the line wraps.
 const PERCENT: char = '%';
@@ -95,6 +103,28 @@ pub fn format_number(value: f64, decimals: usize) -> String {
     }
 }
 
+/// Digits after the comma of a file size in kilobytes or megabytes.
+pub const SIZE_DIGITS: usize = 1;
+
+/// Formats a file size the way the window reads it: `71 КБ`, `1,2 МБ`.
+///
+/// A size is a number a reader compares with the size of the document he knows,
+/// so it is written here with the rest of the numbers and not by the screen.
+/// Below a kilobyte the count of bytes is exact and is written without digits
+/// after the comma.
+pub fn format_bytes(bytes: u64) -> String {
+    let value = bytes as f64;
+    let kilobytes = 1024.0;
+    let megabytes = kilobytes * 1024.0;
+    if value < kilobytes {
+        return format!("{} Б", format_number(value, COUNT_DIGITS));
+    }
+    if value < megabytes {
+        return format!("{} КБ", format_number(value / kilobytes, SIZE_DIGITS));
+    }
+    format!("{} МБ", format_number(value / megabytes, SIZE_DIGITS))
+}
+
 /// Rounds `value` to `decimals` digits after the comma.
 pub fn round_to(value: f64, decimals: u32) -> f64 {
     let factor = 10f64.powi(decimals as i32);
@@ -130,8 +160,8 @@ pub fn literal_digits(source: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        FORCE_DIGITS, PERCENT_DIGITS, format_delta, format_number, format_share, literal_digits,
-        round_to,
+        FORCE_DIGITS, PERCENT_DIGITS, SCREEN_DIGITS, format_delta, format_number, format_share,
+        literal_digits, round_to,
     };
 
     #[test]
@@ -161,6 +191,15 @@ mod tests {
     fn a_missing_share_is_a_dash_and_not_a_zero() {
         assert_eq!(format_share(f64::NAN), "—");
         assert_eq!(format_share(f64::INFINITY), "—");
+    }
+
+    #[test]
+    fn the_screen_writes_a_force_with_two_digits() {
+        assert_eq!(
+            format_number(1056.1, SCREEN_DIGITS),
+            "1\u{00A0}056,10",
+            "the window reads a force with two digits"
+        );
     }
 
     #[test]

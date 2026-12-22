@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 
 use rsu_model::{Force, ForceRecord};
 
-use crate::extreme::Kind;
+use crate::TOLERANCE;
+use crate::extreme::{Kind, precedes};
 
 /// The second element of a column, when the set holds more than one.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -13,6 +14,9 @@ pub struct Second {
     pub element: u32,
     /// The extreme of that element.
     pub value: f64,
+    /// Position of the row where the element reaches it, among the rows given to
+    /// `analyse`: the first by `НС`, `КРТ`, `Г`, `СТ`, as for an extreme.
+    pub row: usize,
 }
 
 /// The element that holds an extreme of one column, and the next one.
@@ -53,6 +57,15 @@ impl Held {
         Some(second.value.abs() / self.value.abs())
     }
 
+    /// The margin to the second element as a share of the extreme, `0..=1`.
+    ///
+    /// This is the number the window leads with: a peak that is three per cent
+    /// above the next element is a conclusion the engineer must not read as a
+    /// property of the model, and one written as a share says so at a glance.
+    pub fn margin_share(&self) -> Option<f64> {
+        self.share().map(|share| 1.0 - share)
+    }
+
     /// Finds the element that holds one end of a column.
     ///
     /// Every element is reduced to its own extreme, the elements are ranked by
@@ -64,19 +77,34 @@ impl Held {
         records: &[&ForceRecord],
         values: &[(usize, f64)],
     ) -> Option<Self> {
-        let mut per: BTreeMap<u32, f64> = BTreeMap::new();
+        let mut per: BTreeMap<u32, (f64, usize)> = BTreeMap::new();
         for (index, value) in values {
             let Some(record) = records.get(*index) else {
                 continue;
             };
-            let held = per.entry(record.element).or_insert(*value);
-            let next = match kind {
-                Kind::Min => held.min(*value),
-                Kind::Max => held.max(*value),
-            };
-            *held = next;
+            match per.get_mut(&record.element) {
+                None => {
+                    per.insert(record.element, (*value, *index));
+                }
+                Some((held, row)) => {
+                    let beyond = match kind {
+                        Kind::Min => *value < *held,
+                        Kind::Max => *value > *held,
+                    };
+                    let tied = (*value - *held).abs() <= TOLERANCE;
+                    if beyond {
+                        *held = *value;
+                        *row = *index;
+                    } else if tied && precedes(records, *index, *row) {
+                        *row = *index;
+                    }
+                }
+            }
         }
-        let mut rank: Vec<(u32, f64)> = per.into_iter().collect();
+        let mut rank: Vec<(u32, f64, usize)> = per
+            .into_iter()
+            .map(|(element, (value, row))| (element, value, row))
+            .collect();
         rank.sort_by(|left, right| {
             let by_value = left.1.total_cmp(&right.1);
             let by_value = match kind {
@@ -85,10 +113,11 @@ impl Held {
             };
             by_value.then(left.0.cmp(&right.0))
         });
-        let (element, value) = rank.first().copied()?;
-        let second = rank.get(1).map(|(element, value)| Second {
+        let (element, value, _) = rank.first().copied()?;
+        let second = rank.get(1).map(|(element, value, row)| Second {
             element: *element,
             value: *value,
+            row: *row,
         });
         Some(Self {
             force,

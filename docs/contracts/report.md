@@ -40,6 +40,13 @@ What the report file must contain. The source of the numbers is
 8. **Comparison** — only when more than one file was read: percentages
    against the first file.
 
+A run writes the sections the caller asks for, and three of them are not a
+choice: 1, 2 and 7 are written always. A document that does not say what it read
+or what the numbers are is not a report. Section 8 is written when more than one
+file was read. The writer answers with the number of tables it put into the
+package, and that number is the only count of tables in the program: the window
+prints it, and no screen counts tables of its own.
+
 ## Numbers in the document
 
 - Four digits after the comma for a force, one for a percentage, none for a

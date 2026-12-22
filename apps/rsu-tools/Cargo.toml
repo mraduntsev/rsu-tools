@@ -6,9 +6,17 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[features]
+# Writes the first frames to `EFRAME_SCREENSHOT_TO` and exits. The frames of the
+# three states are taken with it (`.artifacts/runs/*-screens/`), so the pictures
+# in the report are made by the program itself, not by a hand over the screen.
+screenshot = ["eframe/__screenshot"]
+
 [dependencies]
 eframe = { workspace = true }
 egui = { workspace = true }
+rfd = { workspace = true }
+rsu-engine = { workspace = true }
 rsu-ui = { workspace = true }
 
 [lints]

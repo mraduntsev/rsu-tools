@@ -95,8 +95,8 @@ pub fn extremes(folder: &Path) -> Result<(), String> {
         match held.second {
             Some(second) => {
                 let margin = held.margin().unwrap_or(f64::NAN);
-                let tail = match held.share() {
-                    Some(share) => format!(", {}", rsu_core::format_share(1.0 - share)),
+                let tail = match held.margin_share() {
+                    Some(share) => format!(", {}", rsu_core::format_share(share)),
                     None => String::new(),
                 };
                 println!(

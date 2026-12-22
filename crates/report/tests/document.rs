@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use rsu_extremes::analyse;
 use rsu_model::{Force, ForceRecord, Forces};
-use rsu_report::{Book, DEFAULT_TITLE, Error, PRODUCT, Report};
+use rsu_report::{Book, DEFAULT_TITLE, Error, PRODUCT, Report, Section, Sections};
 
 /// A folder of this test, under `.artifacts/` of the project.
 fn folder(name: &str) -> PathBuf {
@@ -104,6 +104,26 @@ fn document(name: &str) -> PathBuf {
         analysis: &analysis,
         title: DEFAULT_TITLE,
         generated: "21.12.2026 10:00",
+        sections: &Sections::all(),
+    };
+    report.write(&target).expect("a document");
+    target
+}
+
+/// Writes the document of the rows with the sections the caller chose.
+fn document_of(name: &str, sections: &Sections) -> PathBuf {
+    let books = books();
+    let rows = rows();
+    let references: Vec<&ForceRecord> = rows.iter().collect();
+    let analysis = analyse(references.iter().copied()).expect("six rows");
+    let target = folder(name).join(format!("{DEFAULT_TITLE}.docx"));
+    let report = Report {
+        books: &books,
+        rows: &references,
+        analysis: &analysis,
+        title: DEFAULT_TITLE,
+        generated: "21.12.2026 10:00",
+        sections,
     };
     report.write(&target).expect("a document");
     target
@@ -251,18 +271,88 @@ fn texts(row: &str) -> Vec<String> {
 }
 
 #[test]
+fn a_section_that_is_turned_off_is_not_written() {
+    let sections = Sections::all().without(Section::ByGroup);
+    let path = document_of("without-group", &sections);
+    let body = part(&path, "word/document.xml");
+    assert!(
+        !body.contains("Экстремумы по группам Г"),
+        "the document holds a section that was turned off"
+    );
+    assert!(
+        body.contains("Сводка по группе"),
+        "the document lost a section that was left on"
+    );
+}
+
+#[test]
+fn the_files_and_the_peak_are_written_even_when_the_selection_omits_them() {
+    let sections = Sections::all()
+        .without(Section::Files)
+        .without(Section::Extremes);
+    let path = document_of("always", &sections);
+    let body = part(&path, "word/document.xml");
+    for section in ["Прочитанные файлы", "Экстремумы и контекст строк"]
+    {
+        assert!(
+            body.contains(section),
+            "the document lost the section {section}, which cannot be turned off"
+        );
+    }
+}
+
+#[test]
+fn a_section_with_nothing_to_say_is_not_available() {
+    let books = books();
+    let rows = rows();
+    let references: Vec<&ForceRecord> = rows.iter().collect();
+    let analysis = analyse(references.iter().copied()).expect("six rows");
+    let report = Report {
+        books: &books,
+        rows: &references,
+        analysis: &analysis,
+        title: DEFAULT_TITLE,
+        generated: "21.12.2026 10:00",
+        sections: &Sections::all(),
+    };
+    assert!(report.holds(Section::Files));
+    assert!(report.holds(Section::Summary));
+    assert!(
+        report.holds(Section::Comparison),
+        "two books make a comparison possible"
+    );
+    let one: Vec<Book> = books.iter().take(1).cloned().collect();
+    let only: Vec<&ForceRecord> = references.iter().take(3).copied().collect();
+    let small = analyse(only.iter().copied()).expect("three rows");
+    let single = Report {
+        books: &one,
+        rows: &only,
+        analysis: &small,
+        title: DEFAULT_TITLE,
+        generated: "21.12.2026 10:00",
+        sections: &Sections::all(),
+    };
+    assert!(
+        !single.holds(Section::Comparison),
+        "one book leaves nothing to compare"
+    );
+}
+
+#[test]
 fn a_report_of_one_book_has_no_comparison() {
     let books = books();
     let rows = rows();
     let references: Vec<&ForceRecord> = rows.iter().take(3).collect();
     let analysis = analyse(references.iter().copied()).expect("three rows");
     let target = folder("one-book").join("один.docx");
+    let one: Vec<Book> = books.iter().take(1).cloned().collect();
     let report = Report {
-        books: &books[..1],
+        books: &one,
         rows: &references,
         analysis: &analysis,
         title: "один",
         generated: "21.12.2026 10:00",
+        sections: &Sections::all(),
     };
     report.write(&target).expect("a document");
     let body = part(&target, "word/document.xml");
@@ -282,6 +372,7 @@ fn rows_that_are_not_the_rows_of_the_books_are_refused() {
         analysis: &analysis,
         title: "ошибка",
         generated: "21.12.2026 10:00",
+        sections: &Sections::all(),
     };
     assert!(matches!(
         report.write(&target),
@@ -316,9 +407,31 @@ fn a_name_of_the_export_cannot_break_the_document() {
         analysis: &analysis,
         title: "экранирование",
         generated: "21.12.2026 10:00",
+        sections: &Sections::all(),
     };
     report.write(&target).expect("a document");
     let body = part(&target, "word/document.xml");
     assert!(body.contains("A&amp;B &lt;группа&gt;"));
     assert!(!body.contains("A&B <группа>"));
+}
+
+#[test]
+fn the_writer_answers_with_the_number_of_tables_the_package_carries() {
+    let books = books();
+    let rows = rows();
+    let references: Vec<&ForceRecord> = rows.iter().collect();
+    let analysis = analyse(references.iter().copied()).expect("six rows");
+    let target = folder("tables").join(format!("{DEFAULT_TITLE}.docx"));
+    let report = Report {
+        books: &books,
+        rows: &references,
+        analysis: &analysis,
+        title: DEFAULT_TITLE,
+        generated: "21.12.2026 10:00",
+        sections: &Sections::all(),
+    };
+    let tables = report.write(&target).expect("a document");
+    let body = part(&target, "word/document.xml");
+    assert!(tables > 0, "a document of no tables");
+    assert_eq!(tables, body.matches("<w:tbl>").count());
 }

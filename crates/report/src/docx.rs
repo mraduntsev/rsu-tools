@@ -66,12 +66,18 @@ impl Align {
 #[derive(Debug, Default)]
 pub(crate) struct Body {
     xml: String,
+    tables: usize,
 }
 
 impl Body {
     /// An empty body.
     pub(crate) fn new() -> Self {
         Self::default()
+    }
+
+    /// How many tables the document holds, for the window and the title block.
+    pub(crate) fn tables(&self) -> usize {
+        self.tables
     }
 
     /// A heading of level one, two or three.
@@ -116,6 +122,7 @@ impl Body {
 
     /// A table with a header row, the cells aligned column by column.
     pub(crate) fn table(&mut self, header: &[&str], rows: &[Vec<String>], align: &[Align]) {
+        self.tables += 1;
         let columns = rows
             .iter()
             .map(Vec::len)

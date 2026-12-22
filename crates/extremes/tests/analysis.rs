@@ -127,6 +127,33 @@ fn the_element_that_holds_the_peak_has_a_second_one_and_a_margin() {
 }
 
 #[test]
+fn the_second_element_names_the_row_where_it_reaches_its_value() {
+    let rows = [row(1, 1, 10.0), row(2, 7, 9.0), row(2, 2, 9.0)];
+    let analysis = analyse(&rows).expect("three rows");
+    let held = analysis.held(Force::N, Kind::Max).expect("a holder");
+    let second = held.second.expect("a second element");
+    assert_eq!(second.element, 2);
+    assert_eq!(rows[second.row].element, 2);
+    assert_eq!(
+        rows[second.row].load_case, 2,
+        "the row of the second element is the first by load case"
+    );
+}
+
+#[test]
+fn the_margin_as_a_share_of_the_peak_is_what_the_window_leads_with() {
+    let rows = [row(1, 1, 10.0), row(2, 1, 9.0)];
+    let analysis = analyse(&rows).expect("two rows");
+    let held = analysis.held(Force::N, Kind::Max).expect("a holder");
+    let share = held.margin_share().expect("a share of the margin");
+    assert!((share - 0.1).abs() < 1e-12, "share {share}");
+    let rows = [row(1, 1, 10.0)];
+    let analysis = analyse(&rows).expect("one row");
+    let alone = analysis.held(Force::N, Kind::Max).expect("a holder");
+    assert_eq!(alone.margin_share(), None, "one element has no margin");
+}
+
+#[test]
 fn two_elements_that_share_the_peak_leave_no_margin() {
     let rows = [row(2, 1, 10.0), row(1, 1, 10.0)];
     let analysis = analyse(&rows).expect("two rows");

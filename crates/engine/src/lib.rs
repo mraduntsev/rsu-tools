@@ -3,12 +3,21 @@
 //! This crate is the only one that knows the order of a run, and the window and
 //! the command line both call it: neither holds a step of its own
 //! from `rsu-core`, an answer from `rsu-extremes`, a document from `rsu-report`.
+//!
+//! A run has two halves. [`prepare`] reads the workbooks and answers what the
+//! window draws — the books, the counts, the peak of the model and the sections
+//! the rows can fill — and writes nothing. [`Prepared::write`] turns that answer
+//! into the document of the sections the caller chose. [`run`] is the two of
+//! them in a row, which is what the command line does.
 
 use std::path::{Path, PathBuf};
 
-use rsu_model::ForceRecord;
+use rsu_extremes::{Analysis, Extreme, Held};
+use rsu_model::{Force, ForceRecord};
 
-pub use rsu_report::DEFAULT_TITLE;
+pub use rsu_extremes::DEFAULT_TOP;
+pub use rsu_report::{DEFAULT_TITLE, Section, Sections, VERSION};
+pub use rsu_xlsx::{Error as ReadError, Refusal, Wanted, Workbook};
 
 /// The characters a file name cannot hold on Windows, plus the two separators.
 ///
@@ -28,6 +37,153 @@ pub struct Run {
     pub rows: usize,
     /// How many distinct elements the rows belong to.
     pub elements: usize,
+    /// Size of the written document, in bytes.
+    pub bytes: u64,
+    /// How many tables the written document holds.
+    pub tables: usize,
+    /// The moment the document was formed, as a reader spells it.
+    pub generated: String,
+}
+
+/// The row that carries the largest force of the model, and the element next to
+/// it.
+///
+/// The window leads with this row because a conclusion that hangs on one row is
+/// a different conclusion from one the model confirms
+/// the two apart.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Peak {
+    /// The force of the row.
+    pub force: Force,
+    /// Its value, the largest of the model by absolute value.
+    pub value: f64,
+    /// Element number that carries it.
+    pub element: u32,
+    /// File name of the workbook the row belongs to.
+    pub book: String,
+    /// The element next to it, when the model holds another one.
+    pub second: Option<SecondPlace>,
+    /// The distance to that element, by absolute value.
+    pub margin: Option<f64>,
+    /// That distance as a share of the peak, `0..=1`.
+    pub share: Option<f64>,
+}
+
+/// The element next to the peak, with the row where it reaches its value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SecondPlace {
+    /// Element number.
+    pub element: u32,
+    /// How many rows of the model the element holds.
+    pub rows: usize,
+    /// Load case of the row where the element reaches its value.
+    pub load_case: u32,
+    /// Criterion of that row.
+    pub criterion: u32,
+    /// Load group of that row.
+    pub group: String,
+}
+
+/// What a read found, before any document exists.
+///
+/// The rows are not stored twice: they belong to the workbooks, and
+/// [`Prepared::rows`] walks them in the order the workbooks were read, which is
+/// the order the analysis names a row by.
+#[derive(Debug, Clone)]
+pub struct Prepared {
+    books: Vec<Workbook>,
+    analysis: Analysis,
+    peak: Option<Peak>,
+    reports: PathBuf,
+}
+
+impl Prepared {
+    /// The workbooks the read found, in the order it read them.
+    pub fn books(&self) -> &[Workbook] {
+        &self.books
+    }
+
+    /// The analysis of all the rows together.
+    pub fn analysis(&self) -> &Analysis {
+        &self.analysis
+    }
+
+    /// The row that carries the largest force of the model.
+    pub fn peak(&self) -> Option<&Peak> {
+        self.peak.as_ref()
+    }
+
+    /// The rows of every workbook, in the order the analysis names them by.
+    pub fn rows(&self) -> impl Iterator<Item = &ForceRecord> {
+        self.books.iter().flat_map(Workbook::records)
+    }
+
+    /// The folder the document goes to when the caller names none.
+    pub fn reports_dir(&self) -> &Path {
+        &self.reports
+    }
+
+    /// Whether the rows can fill `section`.
+    pub fn available(&self, section: Section) -> bool {
+        rsu_report::available(section, self.books.len(), &self.analysis)
+    }
+
+    /// Writes the document of the sections the caller kept.
+    ///
+    /// `out` is the folder of the report; without it the report goes to
+    /// [`Prepared::reports_dir`]. The answer carries what the window shows next
+    /// to the file: its size and the moment it was formed.
+    pub fn write(
+        &self,
+        out: Option<&Path>,
+        title: &str,
+        sections: &Sections,
+    ) -> Result<Run, Error> {
+        check_title(title)?;
+        let rows: Vec<&ForceRecord> = self.rows().collect();
+        let named: Vec<rsu_report::Book> = self
+            .books
+            .iter()
+            .map(|book| rsu_report::Book {
+                file: book.file().to_string(),
+                sheet: book.sheet().to_string(),
+                longest: book.chosen_longest(),
+                rows: book.rows(),
+                elements: book.elements().len(),
+                range: book.element_range(),
+            })
+            .collect();
+        let folder = match out {
+            Some(out) => out.to_path_buf(),
+            None => self.reports.clone(),
+        };
+        let target = folder.join(format!("{title}.docx"));
+        let generated = rsu_report::now();
+        let tables = rsu_report::Report {
+            books: &named,
+            rows: &rows,
+            analysis: &self.analysis,
+            title,
+            generated: &generated,
+            sections,
+        }
+        .write(&target)?;
+        let bytes = std::fs::metadata(&target)
+            .map_err(|error| Error::Size {
+                path: target.clone(),
+                message: error.to_string(),
+            })?
+            .len();
+        Ok(Run {
+            file: target,
+            books: self.books.len(),
+            rows: rows.len(),
+            elements: self.analysis.elements(),
+            bytes,
+            tables,
+            generated,
+        })
+    }
 }
 
 /// Why a run stopped.
@@ -46,13 +202,22 @@ pub enum Error {
         reason: String,
     },
     /// A workbook could not be read.
-    Read {
-        /// What the reader said, with the file and the cell.
-        message: String,
-    },
+    ///
+    /// The refusal keeps the fields of the reader — the workbook, the sheet,
+    /// the row, the column, what the cell holds and what it must hold — because
+    /// the window prints them one by one and a sentence would have to be taken
+    /// apart again.
+    Read(rsu_xlsx::Error),
     /// The rows hold nothing to analyse.
     Analyse {
         /// What the analysis said.
+        message: String,
+    },
+    /// The written document cannot be measured.
+    Size {
+        /// The document that was written.
+        path: PathBuf,
+        /// What the operating system said.
         message: String,
     },
     /// The document could not be written.
@@ -71,8 +236,13 @@ impl std::fmt::Display for Error {
                     "the title {title:?} cannot name a file: {reason}"
                 )
             }
-            Error::Read { message } => write!(formatter, "{message}"),
+            Error::Read(error) => write!(formatter, "{error}"),
             Error::Analyse { message } => write!(formatter, "{message}"),
+            Error::Size { path, message } => write!(
+                formatter,
+                "{}: the written document cannot be measured: {message}",
+                path.display()
+            ),
             Error::Write(error) => write!(formatter, "{error}"),
         }
     }
@@ -86,57 +256,92 @@ impl From<rsu_report::Error> for Error {
     }
 }
 
-/// Reads the workbooks of `data`, analyses the rows and writes the document.
+/// Reads the workbooks of `data` and answers what a document would say, without
+/// writing one.
 ///
-/// `out` is the folder of the report; without it the report goes next to the
-/// data folder (`rsu-config::Config::reports_dir_for`). The rows of every
-/// workbook are analysed together: the report answers about the model, not
-/// about one file.
-pub fn run(data: &Path, out: Option<&Path>, title: &str) -> Result<Run, Error> {
+/// The rows of every workbook are analysed together: the report answers about
+/// the model, not about one file.
+pub fn prepare(data: &Path) -> Result<Prepared, Error> {
     if !data.is_dir() {
         return Err(Error::Data {
             path: data.to_path_buf(),
         });
     }
-    check_title(title)?;
-    let books = rsu_xlsx::read_folder(data).map_err(|error| Error::Read {
-        message: error.to_string(),
-    })?;
-    let rows: Vec<&ForceRecord> = books.iter().flat_map(|book| book.records()).collect();
-    let analysis = rsu_extremes::analyse(rows.iter().copied()).map_err(|error| Error::Analyse {
-        message: error.to_string(),
-    })?;
-    let named: Vec<rsu_report::Book> = books
-        .iter()
-        .map(|book| rsu_report::Book {
-            file: book.file().to_string(),
-            sheet: book.sheet().to_string(),
-            longest: book.chosen_longest(),
-            rows: book.rows(),
-            elements: book.elements().len(),
-            range: book.element_range(),
-        })
-        .collect();
-    let folder = match out {
-        Some(out) => out.to_path_buf(),
-        None => rsu_config::Config::reports_dir_for(data),
+    let books = rsu_xlsx::read_folder(data).map_err(Error::Read)?;
+    let analysis = {
+        let rows: Vec<&ForceRecord> = books.iter().flat_map(Workbook::records).collect();
+        rsu_extremes::analyse(rows.iter().copied()).map_err(|error| Error::Analyse {
+            message: error.to_string(),
+        })?
     };
-    let target = folder.join(format!("{title}.docx"));
-    let generated = rsu_report::now();
-    rsu_report::Report {
-        books: &named,
-        rows: &rows,
-        analysis: &analysis,
-        title,
-        generated: &generated,
-    }
-    .write(&target)?;
-    Ok(Run {
-        file: target,
-        books: books.len(),
-        rows: rows.len(),
-        elements: analysis.elements(),
+    let peak = peak(&books, &analysis);
+    Ok(Prepared {
+        books,
+        analysis,
+        peak,
+        reports: rsu_config::Config::reports_dir_for(data),
     })
+}
+
+/// Reads the workbooks of `data`, analyses the rows and writes every section of
+/// the document.
+///
+/// `out` is the folder of the report; without it the report goes next to the
+/// data folder (`rsu_config::Config::reports_dir_for`). This is [`prepare`] and
+/// [`Prepared::write`] in a row, which is the whole of the command line's run.
+pub fn run(data: &Path, out: Option<&Path>, title: &str) -> Result<Run, Error> {
+    check_title(title)?;
+    prepare(data)?.write(out, title, &Sections::all())
+}
+
+/// The extreme with the largest absolute value, and the element next to it.
+fn peak(books: &[Workbook], analysis: &Analysis) -> Option<Peak> {
+    let largest: &Extreme =
+        analysis
+            .extremes()
+            .iter()
+            .fold(None, |best: Option<&Extreme>, candidate| match best {
+                Some(best) if best.value.abs() >= candidate.value.abs() => Some(best),
+                _ => Some(candidate),
+            })?;
+    let held: &Held = analysis.held(largest.force, largest.kind)?;
+    let rows: Vec<&ForceRecord> = books.iter().flat_map(Workbook::records).collect();
+    let record = rows.get(largest.row).copied()?;
+    let second = held.second.and_then(|second| {
+        let at = rows.get(second.row).copied()?;
+        Some(SecondPlace {
+            element: second.element,
+            rows: rows
+                .iter()
+                .filter(|row| row.element == second.element)
+                .count(),
+            load_case: at.load_case,
+            criterion: at.criterion,
+            group: at.group.clone(),
+        })
+    });
+    Some(Peak {
+        force: largest.force,
+        value: largest.value,
+        element: record.element,
+        book: book_of(books, largest.row)?,
+        second,
+        margin: held.margin(),
+        share: held.margin_share(),
+    })
+}
+
+/// File name of the workbook a row belongs to.
+fn book_of(books: &[Workbook], row: usize) -> Option<String> {
+    let mut start = 0usize;
+    for book in books {
+        let end = start.saturating_add(book.rows());
+        if row < end {
+            return Some(book.file().to_string());
+        }
+        start = end;
+    }
+    None
 }
 
 /// Refuses a title that cannot become a file name of the report.

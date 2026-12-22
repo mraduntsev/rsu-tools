@@ -11,20 +11,40 @@ use rsu_extremes::{Analysis, Kind, TOLERANCE};
 use rsu_model::{Force, ForceRecord};
 
 use crate::docx::{Align, Body};
-use crate::{PRODUCT, PURPOSE, Report};
+use crate::{PRODUCT, PURPOSE, Report, Section};
 
 /// The blocks of the document, in the order of `docs/contracts/report.md`.
+///
+/// A section is written when the caller kept it and the rows can fill it
+/// ([`Report::holds`]); the second answer is the same one the window greys a
+/// check box by, so the two cannot disagree.
 pub(crate) fn body(report: &Report<'_>) -> Body {
     let mut body = Body::new();
     title_block(&mut body, report);
-    files(&mut body, report);
-    governing(&mut body, report);
-    by_group(&mut body, report);
-    by_criterion(&mut body, report);
-    held(&mut body, report);
-    loading(&mut body, report);
-    summary(&mut body, report);
-    comparison(&mut body, report);
+    if report.holds(Section::Files) {
+        files(&mut body, report);
+    }
+    if report.holds(Section::Extremes) {
+        governing(&mut body, report);
+    }
+    if report.holds(Section::ByGroup) {
+        by_group(&mut body, report);
+    }
+    if report.holds(Section::ByCriterion) {
+        by_criterion(&mut body, report);
+    }
+    if report.holds(Section::Held) {
+        held(&mut body, report);
+    }
+    if report.holds(Section::Loading) {
+        loading(&mut body, report);
+    }
+    if report.holds(Section::Summary) {
+        summary(&mut body, report);
+    }
+    if report.holds(Section::Comparison) {
+        comparison(&mut body, report);
+    }
     body
 }
 
@@ -68,7 +88,7 @@ fn title_block(body: &mut Body, report: &Report<'_>) {
 
 /// 1. The files the run read.
 fn files(body: &mut Body, report: &Report<'_>) {
-    body.heading(2, "Прочитанные файлы");
+    body.heading(2, Section::Files.name());
     let rows: Vec<Vec<String>> = report
         .books
         .iter()
@@ -103,7 +123,7 @@ fn files(body: &mut Body, report: &Report<'_>) {
 
 /// 2. The governing values and the row they come from.
 fn governing(body: &mut Body, report: &Report<'_>) {
-    body.heading(2, "Экстремумы и контекст строк");
+    body.heading(2, Section::Extremes.name());
     body.paragraph(
         "Для каждого усилия — его концы, строка, где они достигнуты, и сколько строк их достигают.",
     );
@@ -183,10 +203,10 @@ fn adjacent(body: &mut Body, low: Option<&ForceRecord>, high: Option<&ForceRecor
 /// 3. The ends of every force inside every load group.
 fn by_group(body: &mut Body, report: &Report<'_>) {
     let groups = report.analysis.groups();
-    if groups.is_empty() || report.analysis.groups_all().is_empty() {
-        return;
-    }
-    body.heading(2, "Экстремумы по группам Г (от чего зависит пик)");
+    body.heading(
+        2,
+        &format!("{} (от чего зависит пик)", Section::ByGroup.name()),
+    );
     body.paragraph(
         "Г — это группа (объединение) нагрузок, а не жёсткость: каждый элемент имеет значение \
 в каждой группе, поэтому разбивка говорит, какая комбинация даёт пик.",
@@ -232,7 +252,7 @@ fn by_criterion(body: &mut Body, report: &Report<'_>) {
         return;
     };
     let top = first.top.len();
-    body.heading(2, &format!("Экстремумы по критериям КРТ (топ-{top})"));
+    body.heading(2, &format!("{} (топ-{top})", Section::ByCriterion.name()));
     body.paragraph(
         "Для каждого усилия — критерии с наибольшим значением, размах внутри критерия и строка, \
 где максимум достигнут.",
@@ -268,10 +288,7 @@ fn by_criterion(body: &mut Body, report: &Report<'_>) {
 
 /// 5. The element that holds each end, and the margin to the second one.
 fn held(body: &mut Body, report: &Report<'_>) {
-    if report.analysis.held_all().is_empty() {
-        return;
-    }
-    body.heading(2, "Кто держит экстремум");
+    body.heading(2, Section::Held.name());
     body.paragraph(
         "Большой запас — экстремум держит один элемент; запас около нуля — его делят несколько \
 элементов, и отбрасывать «недонагруженный» нельзя.",
@@ -333,10 +350,7 @@ fn held(body: &mut Body, report: &Report<'_>) {
 /// 6. The rows that carry the most at once, and the elements behind them.
 fn loading(body: &mut Body, report: &Report<'_>) {
     let loading = report.analysis.loading();
-    if loading.rows.is_empty() {
-        return;
-    }
-    body.heading(2, "Суммарная нагруженность строк");
+    body.heading(2, Section::Loading.name());
     body.paragraph(&format!(
         "Индекс S = Σ |компонента| / |экстремум|, максимум {}. Конструкция работает на строку, а \
 не на отдельную компоненту: худшая строка обычно не является экстремумом ни по одному усилию.",
@@ -388,10 +402,7 @@ fn loading(body: &mut Body, report: &Report<'_>) {
 
 /// 7. The spread of every column.
 fn summary(body: &mut Body, report: &Report<'_>) {
-    if report.analysis.statistics_all().is_empty() {
-        return;
-    }
-    body.heading(2, "Сводка по группе");
+    body.heading(2, Section::Summary.name());
     body.paragraph(
         "~0 — доля строк, где усилие ≈ 0: разреженность компонента, а не его значимость.",
     );
@@ -464,9 +475,6 @@ fn summary(body: &mut Body, report: &Report<'_>) {
 /// itself is a table of zeroes, and a zero that means "no other file" reads as
 /// a zero the export gave.
 fn comparison(body: &mut Body, report: &Report<'_>) {
-    if report.books.len() < 2 {
-        return;
-    }
     let analyses: Vec<Option<Analysis>> = (0..report.books.len())
         .map(|index| rsu_extremes::analyse(rows_of(report, index).iter().copied()).ok())
         .collect();

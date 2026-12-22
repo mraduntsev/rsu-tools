@@ -10,6 +10,7 @@
 
 mod docx;
 mod error;
+mod section;
 mod sections;
 
 use std::path::Path;
@@ -18,6 +19,7 @@ use rsu_extremes::Analysis;
 use rsu_model::ForceRecord;
 
 pub use error::Error;
+pub use section::{Section, Sections, available};
 
 /// The product name the document carries in its header and its title block.
 pub const PRODUCT: &str = "Анализатор экстремумов РСУ";
@@ -68,11 +70,22 @@ pub struct Report<'a> {
     pub title: &'a str,
     /// The moment the document is formed, as a reader spells it.
     pub generated: &'a str,
+    /// The sections the caller asked for.
+    pub sections: &'a Sections,
 }
 
 impl Report<'_> {
+    /// Whether the document holds `section`: the caller kept it and the rows can
+    /// fill it.
+    pub fn holds(&self, section: Section) -> bool {
+        self.sections.holds(section) && available(section, self.books.len(), self.analysis)
+    }
+
     /// Writes the document to `target`, creating the folder when it is absent.
-    pub fn write(&self, target: &Path) -> Result<(), Error> {
+    ///
+    /// Answers how many tables the document holds: the window names that number
+    /// next to the size of the file, and only the writer knows it.
+    pub fn write(&self, target: &Path) -> Result<usize, Error> {
         let counted: usize = self.books.iter().map(|book| book.rows).sum();
         if counted != self.rows.len() {
             return Err(Error::Rows {
@@ -86,7 +99,10 @@ impl Report<'_> {
                 message: error.to_string(),
             })?;
         }
-        docx::save(sections::body(self), PRODUCT, self.title, VERSION, target)
+        let body = sections::body(self);
+        let tables = body.tables();
+        docx::save(body, PRODUCT, self.title, VERSION, target)?;
+        Ok(tables)
     }
 }
 

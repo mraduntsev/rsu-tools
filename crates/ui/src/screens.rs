@@ -42,6 +42,19 @@ pub enum Action {
     Reveal,
 }
 
+/// What the window is waiting for.
+///
+/// The window performs no run itself: a job goes to a worker thread and the
+/// answer comes back through a channel. The shell shows the job while it lasts,
+/// so a reader sees that a second click would start nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Busy {
+    /// A folder is being read.
+    Reading,
+    /// The document is being written.
+    Building,
+}
+
 /// State of the window.
 pub struct Shell {
     /// Whether the dark palette is on.
@@ -56,6 +69,8 @@ pub struct Shell {
     pub run: Option<Run>,
     /// Why the last run stopped, as the lines the screen prints.
     pub failure: Option<Failure>,
+    /// The job in flight, if any.
+    pub busy: Option<Busy>,
     /// The sections the document will hold.
     pub sections: Sections,
     /// Whether the docks are drawn.
@@ -76,6 +91,7 @@ impl Default for Shell {
             prepared: None,
             run: None,
             failure: None,
+            busy: None,
             sections: Sections::all(),
             panels: true,
             search: String::new(),
@@ -147,7 +163,20 @@ impl Shell {
         egui::CentralPanel::default()
             .frame(self.page_frame(&tokens))
             .show(ui, |ui| self.centre(ui, &tokens, &mut action));
-        action
+        self.accepted(action)
+    }
+
+    /// The action, unless it would start a job while one is in flight.
+    ///
+    /// The window has one worker: a second read or build during a read would
+    /// either queue behind it or race it, so the shell does not answer with one.
+    fn accepted(&self, action: Option<Action>) -> Option<Action> {
+        match action {
+            Some(Action::ChooseFolder | Action::Read(_) | Action::Build) if self.busy.is_some() => {
+                None
+            }
+            other => other,
+        }
     }
 
     /// A folder dropped on the window, read like a chosen one.
@@ -709,12 +738,25 @@ impl Shell {
             self.prepared.as_ref(),
             self.run.as_ref(),
             self.failure.is_some(),
+            self.busy,
         )
     }
 
     /// The one primary button of the screen and its neighbour.
     fn step_buttons(&self, ui: &mut Ui, tokens: &Tokens, action: &mut Option<Action>) {
-        if self.run.is_some() {
+        if self.busy.is_some() {
+            // A job is in flight: the button is there so the bar does not move,
+            // and it answers nothing until the worker is done.
+            ui.add_enabled_ui(false, |ui| {
+                if self.run.is_some() {
+                    let _ = primary(ui, tokens, t("action.rebuild"));
+                } else if self.prepared.is_some() {
+                    let _ = primary(ui, tokens, t("action.build"));
+                } else {
+                    let _ = primary(ui, tokens, t("action.choose_short"));
+                }
+            });
+        } else if self.run.is_some() {
             if secondary(ui, tokens, t("action.rebuild")).clicked() {
                 *action = Some(Action::Build);
             }
@@ -739,7 +781,12 @@ impl Shell {
             let mark = if self.failed() { "help" } else { "ok" };
             self.mark(ui, tokens, mark, tokens.status_text);
             ui.add_space(tokens.space_s);
-            let text = view::status(self.prepared.as_ref(), self.run.as_ref(), self.failed());
+            let text = view::status(
+                self.prepared.as_ref(),
+                self.run.as_ref(),
+                self.failed(),
+                self.busy,
+            );
             ui.label(
                 RichText::new(text)
                     .size(tokens.text_s)
@@ -901,7 +948,17 @@ fn ready(
 }
 
 /// What the step bar says about the place of the reader in the run.
-fn step_text(prepared: Option<&Prepared>, run: Option<&Run>, failed: bool) -> &'static str {
+fn step_text(
+    prepared: Option<&Prepared>,
+    run: Option<&Run>,
+    failed: bool,
+    busy: Option<Busy>,
+) -> &'static str {
+    match busy {
+        Some(Busy::Reading) => return t("step.reading"),
+        Some(Busy::Building) => return t("step.building"),
+        None => {}
+    }
     if run.is_some() {
         t("step.built")
     } else if prepared.is_some() {
@@ -1300,7 +1357,8 @@ pub fn decimal_literals(source: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Shell, decimal_literals};
+    use super::{Action, Busy, Shell, decimal_literals};
+    use std::path::PathBuf;
 
     #[test]
     fn screens_take_sizes_and_colours_from_the_scale() {
@@ -1359,5 +1417,24 @@ mod tests {
         shell.search = "собр".to_string();
         assert!(shell.matches("Собрать DOCX"));
         assert!(!shell.matches("Открыть"));
+    }
+
+    /// While a job is in flight the bar says what the window is doing, and the
+    /// action that would start a second job is dropped.
+    #[test]
+    fn a_job_in_flight_names_itself_and_answers_no_action() {
+        let mut shell = Shell::default();
+        shell.busy = Some(Busy::Reading);
+        assert_eq!(shell.step_text(), "Шаг 1 из 2 · чтение выгрузок");
+        assert_eq!(shell.accepted(Some(Action::Read(PathBuf::from("d")))), None);
+        assert_eq!(shell.accepted(Some(Action::Build)), None);
+        assert_eq!(shell.accepted(Some(Action::ChooseFolder)), None);
+        assert_eq!(
+            shell.accepted(Some(Action::Open)),
+            Some(Action::Open),
+            "a job in flight does not close a document that is already written"
+        );
+        shell.busy = Some(Busy::Building);
+        assert_eq!(shell.step_text(), "Шаг 2 из 2 · запись отчёта");
     }
 }

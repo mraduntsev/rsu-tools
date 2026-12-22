@@ -7,6 +7,7 @@
 use rsu_core::{COUNT_DIGITS, SCREEN_DIGITS, format_bytes, format_number, format_share};
 use rsu_engine::{Error, Peak, Prepared, ReadError, Run, Section, Sections, Wanted};
 
+use crate::screens::Busy;
 use crate::text::t;
 
 /// The peak as the window leads with it: `N 1 056,10 т`.
@@ -233,7 +234,20 @@ pub fn folder_of_run(run: &Run) -> String {
 }
 
 /// The state segment of the status bar.
-pub fn state(prepared: Option<&Prepared>, run: Option<&Run>, failed: bool) -> String {
+///
+/// A job in flight comes first: while a folder is read or a document is
+/// written, the window says so instead of naming the state it had before.
+pub fn state(
+    prepared: Option<&Prepared>,
+    run: Option<&Run>,
+    failed: bool,
+    busy: Option<Busy>,
+) -> String {
+    match busy {
+        Some(Busy::Reading) => return t("status.reading").to_string(),
+        Some(Busy::Building) => return t("status.building").to_string(),
+        None => {}
+    }
     if failed {
         return t("status.failed").to_string();
     }
@@ -247,8 +261,13 @@ pub fn state(prepared: Option<&Prepared>, run: Option<&Run>, failed: bool) -> St
 }
 
 /// What the status bar says after a run: the state and the file.
-pub fn status(prepared: Option<&Prepared>, run: Option<&Run>, failed: bool) -> String {
-    let state = state(prepared, run, failed);
+pub fn status(
+    prepared: Option<&Prepared>,
+    run: Option<&Run>,
+    failed: bool,
+    busy: Option<Busy>,
+) -> String {
+    let state = state(prepared, run, failed, busy);
     if let Some(run) = run {
         return format!("{state} · {} · {}", name(run), format_bytes(run.bytes));
     }

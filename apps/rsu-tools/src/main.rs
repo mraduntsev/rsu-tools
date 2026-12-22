@@ -7,14 +7,21 @@
 //! The window opens at 1400 × 900, the size of the mockup, and may be narrowed
 //! to 880 × 560. Development arguments exist for the screenshots of the report:
 //! `--data <DIR>` reads a folder at start, `--out <DIR>` names the folder of the
-//! document, `--build` writes it right after the read, and `--size <W>x<H>`
-//! opens the window at another size.
+//! document, `--build` writes it right after the read, `--size <WxH>` opens the
+//! window at another size, and `--wait` holds the first frame until the start
+//! read is done, for a frame of a settled state.
+//!
+//! The read and the build run in a worker thread and answer through a channel;
+//! the window polls it at the start of a frame and keeps painting meanwhile.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::mpsc;
+use std::thread;
 
 use eframe::egui;
-use rsu_ui::screens::{Action, Shell};
+use rsu_engine::{Error, Prepared, Run};
+use rsu_ui::screens::{Action, Busy, Shell};
 use rsu_ui::view;
 
 /// Width of the window when it opens: the width of the mockup.
@@ -35,7 +42,7 @@ fn main() -> eframe::Result {
         Err(message) => {
             eprintln!("rsu-tools: {message}");
             eprintln!(
-                "usage: rsu-tools [--data <DIR>] [--out <DIR>] [--build] [--size <W>x<H>] [--dark]"
+                "usage: rsu-tools [--data <DIR>] [--out <DIR>] [--build] [--wait] [--size <W>x<H>] [--dark]"
             );
             return Ok(());
         }
@@ -67,6 +74,8 @@ struct Start {
     out: Option<PathBuf>,
     /// Whether to write the document right after the read.
     build: bool,
+    /// Whether to hold the first frame until the start read is done.
+    wait: bool,
     /// The size of the window.
     size: [f32; 2],
     /// Whether the dark palette opens.
@@ -80,6 +89,7 @@ impl Start {
             data: None,
             out: None,
             build: false,
+            wait: false,
             size: [WIDTH, HEIGHT],
             dark: false,
         };
@@ -98,6 +108,7 @@ impl Start {
                     start.out = Some(PathBuf::from(value));
                 }
                 "--build" => start.build = true,
+                "--wait" => start.wait = true,
                 "--dark" => start.dark = true,
                 "--size" => {
                     let value = arguments
@@ -131,11 +142,48 @@ fn size(text: &str) -> Result<[f32; 2], String> {
     Ok([width, height])
 }
 
+/// What the window asked a worker to do.
+#[derive(Debug, Clone, PartialEq)]
+enum Job {
+    /// Read the workbooks of this folder.
+    Reading(PathBuf),
+    /// Write the document of the prepared rows.
+    Building,
+}
+
+impl Job {
+    /// What the shell shows while the job runs.
+    fn busy(&self) -> Busy {
+        match self {
+            Job::Reading(_) => Busy::Reading,
+            Job::Building => Busy::Building,
+        }
+    }
+}
+
+/// What a worker answers.
+#[derive(Debug)]
+enum Done {
+    /// The folder was read. The answer is the largest value the window moves,
+    /// so it travels on the heap and the enum stays as small as `Run`.
+    Read(Box<Result<Prepared, Error>>),
+    /// The document was written.
+    Built(Result<Run, Error>),
+}
+
 /// The window: the shell, and what it asked for.
 struct App {
     shell: Shell,
     start: Start,
     started: bool,
+    /// The job in flight, if any.
+    job: Option<Job>,
+    /// The answer of the job in flight.
+    worker: Option<mpsc::Receiver<Done>>,
+    /// The context of the window, for a repaint from the worker.
+    context: Option<egui::Context>,
+    /// Whether the start asked for a document after the read.
+    build_after_read: bool,
 }
 
 impl App {
@@ -145,6 +193,10 @@ impl App {
             shell: Shell::new(start.dark),
             start,
             started: false,
+            job: None,
+            worker: None,
+            context: None,
+            build_after_read: false,
         }
     }
 
@@ -174,57 +226,170 @@ impl App {
         }
     }
 
-    /// Reads the workbooks of `folder` and puts the answer into the shell.
+    /// Reads the workbooks of `folder` in a worker thread and returns.
     ///
     /// A folder that cannot be read is not an error of the window: the engine
     /// refuses it, and the shell shows the refusal in the place of the report,
     /// with the file, the line and what was expected there.
+    ///
+    /// A read that is already running is not started a second time: the window
+    /// has one worker, and the answer of the first read is the one that counts.
     fn read(&mut self, folder: &Path) {
+        if self.job.is_some() {
+            return;
+        }
         self.shell.folder = Some(folder.to_path_buf());
+        self.shell.prepared = None;
         self.shell.run = None;
-        match rsu_engine::prepare(folder) {
-            Ok(prepared) => {
-                self.shell.prepared = Some(prepared);
-                self.shell.failure = None;
+        self.shell.failure = None;
+        let read = folder.to_path_buf();
+        self.start_worker(Job::Reading(folder.to_path_buf()), move || {
+            Done::Read(Box::new(rsu_engine::prepare(&read)))
+        });
+    }
+
+    /// Writes the document of the sections that are on, in a worker thread.
+    ///
+    /// The rows go to the worker as a copy: the shell keeps drawing the report
+    /// of the read while the document is written.
+    fn build(&mut self) {
+        if self.job.is_some() {
+            return;
+        }
+        let Some(prepared) = self.shell.prepared.clone() else {
+            return;
+        };
+        let out = self.start.out.clone();
+        let title = self.shell.title.clone();
+        let sections = self.shell.sections;
+        self.start_worker(Job::Building, move || {
+            Done::Built(prepared.write(out.as_deref(), &title, &sections))
+        });
+    }
+
+    /// Starts `work` in the worker thread and remembers what it is doing.
+    ///
+    /// This is the only thread the window starts: the engine stays synchronous,
+    /// and the answer comes back through a channel. A receiver that is gone is
+    /// a window that is gone, and the send has nothing to say about it.
+    fn start_worker<F>(&mut self, job: Job, work: F)
+    where
+        F: FnOnce() -> Done + Send + 'static,
+    {
+        let (sender, receiver) = mpsc::channel();
+        let context = self.context.clone();
+        thread::spawn(move || {
+            let done = work();
+            let _ = sender.send(done);
+            if let Some(context) = context {
+                context.request_repaint();
             }
-            Err(error) => {
-                self.shell.prepared = None;
-                self.shell.failure = Some(view::failure(&error, Some(folder)));
+        });
+        self.shell.busy = Some(job.busy());
+        self.job = Some(job);
+        self.worker = Some(receiver);
+    }
+
+    /// Takes the answer of the worker, when there is one.
+    fn poll(&mut self) {
+        let Some(receiver) = self.worker.as_ref() else {
+            return;
+        };
+        let done = match receiver.try_recv() {
+            Ok(done) => done,
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                // A worker that stopped without an answer is a defect of the
+                // program. The window has no line for it, so it goes to the
+                // error stream, as a failure of the file manager does.
+                eprintln!("rsu-tools: the worker stopped without an answer");
+                self.worker = None;
+                self.job = None;
+                self.shell.busy = None;
+                return;
+            }
+        };
+        self.worker = None;
+        self.apply(done);
+    }
+
+    /// Waits for the job in flight and takes its answer.
+    ///
+    /// The development argument `--wait` uses it: a frame of a screenshot is
+    /// taken at the second pass, and a read of the reference workbooks does not
+    /// finish by then.
+    fn settle(&mut self) {
+        let Some(receiver) = self.worker.take() else {
+            return;
+        };
+        match receiver.recv() {
+            Ok(done) => self.apply(done),
+            Err(_) => {
+                eprintln!("rsu-tools: the worker stopped without an answer");
+                self.job = None;
+                self.shell.busy = None;
             }
         }
     }
 
-    /// Writes the document of the sections that are on.
-    fn build(&mut self) {
-        let Some(prepared) = self.shell.prepared.as_ref() else {
-            return;
-        };
-        let out = self.start.out.as_deref();
-        match prepared.write(out, &self.shell.title, &self.shell.sections) {
-            Ok(run) => {
-                self.shell.run = Some(run);
-                self.shell.failure = None;
+    /// Puts the answer of the worker into the shell.
+    fn apply(&mut self, done: Done) {
+        self.job = None;
+        self.shell.busy = None;
+        match done {
+            Done::Read(answer) => {
+                match *answer {
+                    Ok(prepared) => {
+                        self.shell.prepared = Some(prepared);
+                        self.shell.failure = None;
+                    }
+                    Err(error) => {
+                        self.shell.prepared = None;
+                        let folder = self.shell.folder.clone();
+                        self.shell.failure = Some(view::failure(&error, folder.as_deref()));
+                    }
+                }
+                if self.build_after_read {
+                    self.build_after_read = false;
+                    self.build();
+                }
             }
-            Err(error) => {
-                self.shell.run = None;
-                let folder = self.shell.folder.clone();
-                self.shell.failure = Some(view::failure(&error, folder.as_deref()));
-            }
+            Done::Built(answer) => match answer {
+                Ok(run) => {
+                    self.shell.run = Some(run);
+                    self.shell.failure = None;
+                }
+                Err(error) => {
+                    self.shell.run = None;
+                    let folder = self.shell.folder.clone();
+                    self.shell.failure = Some(view::failure(&error, folder.as_deref()));
+                }
+            },
         }
     }
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if self.context.is_none() {
+            self.context = Some(ui.ctx().clone());
+        }
         if !self.started {
             self.started = true;
             if let Some(folder) = self.start.data.clone() {
+                self.build_after_read = self.start.build;
                 self.read(&folder);
-                if self.start.build {
-                    self.build();
+                if self.start.wait {
+                    // The read settles, and a start build is started by the
+                    // answer to it, so the second settle is the document.
+                    self.settle();
+                    if self.job.is_some() {
+                        self.settle();
+                    }
                 }
             }
         }
+        self.poll();
         if let Some(action) = self.shell.show(ui) {
             self.perform(action);
         }
@@ -256,9 +421,12 @@ fn reveal(path: &Path) {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
-    use super::{Start, size};
+    use super::{App, Busy, Job, Start, size};
+
+    /// Holds for a type that may cross a thread boundary.
+    fn crosses_a_thread<T: Send>() {}
 
     #[test]
     fn the_window_opens_at_the_size_of_the_mockup() {
@@ -266,6 +434,7 @@ mod tests {
             data: None,
             out: None,
             build: false,
+            wait: false,
             size: [0.0, 0.0],
             dark: false,
         });
@@ -308,5 +477,73 @@ mod tests {
     fn an_unknown_argument_stops_the_window() {
         assert!(Start::parse(["--запуск"].into_iter().map(str::to_string)).is_err());
         assert!(Start::parse(["--data"].into_iter().map(str::to_string)).is_err());
+    }
+
+    /// The answer of a worker is sent from the thread that made it, so the two
+    /// values the engine hands back have to cross a thread boundary. A field
+    /// that cannot — an `Rc`, a borrow — turns this test red before the window
+    /// is asked to send it, and the fix belongs in the engine, not in a
+    /// `Mutex` around the whole answer.
+    #[test]
+    fn prepared_crosses_a_thread() {
+        crosses_a_thread::<rsu_engine::Prepared>();
+        crosses_a_thread::<rsu_engine::Run>();
+        crosses_a_thread::<rsu_engine::Error>();
+    }
+
+    /// A second read while one is in flight would either queue behind the first
+    /// or race it, and the window has one worker: it refuses the second.
+    #[test]
+    fn a_second_read_does_not_start_while_one_is_in_flight() {
+        let mut app = App::new(Start {
+            data: None,
+            out: None,
+            build: false,
+            wait: false,
+            size: [1400.0, 900.0],
+            dark: false,
+        });
+        app.job = Some(Job::Building);
+        app.shell.busy = Some(Busy::Building);
+        app.read(Path::new("nowhere"));
+        assert_eq!(
+            app.job,
+            Some(Job::Building),
+            "the job in flight was replaced by a second one"
+        );
+        assert!(
+            app.worker.is_none(),
+            "a second worker was started during the first job"
+        );
+    }
+
+    /// `read` returns with the work still in flight: the answer arrives through
+    /// the channel, and `settle` is the only thing that waits for it.
+    #[test]
+    fn a_read_returns_before_the_folder_is_read() {
+        let mut app = App::new(Start {
+            data: None,
+            out: None,
+            build: false,
+            wait: false,
+            size: [1400.0, 900.0],
+            dark: false,
+        });
+        app.read(Path::new("nowhere"));
+        assert_eq!(
+            app.job,
+            Some(Job::Reading(PathBuf::from("nowhere"))),
+            "no job was started"
+        );
+        assert!(
+            app.shell.prepared.is_none() && app.shell.failure.is_none(),
+            "the folder was read on the thread of the frame"
+        );
+        app.settle();
+        assert!(app.job.is_none(), "the job in flight was not finished");
+        assert!(
+            app.shell.failure.is_some(),
+            "the answer of the worker was not applied"
+        );
     }
 }

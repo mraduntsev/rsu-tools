@@ -4,6 +4,7 @@ use std::fmt;
 
 /// Why a set of rows could not be analysed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Error {
     /// There is nothing to analyse: no workbook gave a row.
     NoRows,

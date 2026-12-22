@@ -192,3 +192,43 @@ fn a_cell_that_is_not_a_number_names_the_file_the_row_and_the_column() {
         other => panic!("expected a refusal of the header, got {other:?}"),
     }
 }
+
+#[test]
+fn the_cause_of_a_refusal_is_reachable_from_the_error() {
+    let folder = folder("cause-analysis");
+    let data = folder.join("data");
+    // A workbook with its header and no row: the reader succeeds and the
+    // analysis has nothing to say.
+    book(&data.join("пустая.xlsx"), &[]);
+    let error = prepare(&data).expect_err("a workbook without rows");
+    let cause = std::error::Error::source(&error).expect("the analysis behind the refusal");
+    assert!(
+        cause.to_string().contains("no workbook gave a row"),
+        "cause: {cause}"
+    );
+}
+
+#[test]
+fn a_read_refusal_keeps_the_reader_behind_it() {
+    let folder = folder("cause-read");
+    let data = folder.join("data");
+    fs::write(data.join("плохая.xlsx"), "не книга").expect("a file");
+    let error = prepare(&data).expect_err("a file that is not a workbook");
+    let cause = std::error::Error::source(&error).expect("the reader behind the refusal");
+    assert!(
+        cause.to_string().contains("плохая.xlsx"),
+        "the cause names no file: {cause}"
+    );
+}
+
+#[test]
+fn a_title_refusal_has_no_cause_because_nothing_failed_before_it() {
+    let folder = folder("cause-title");
+    let data = folder.join("data");
+    let error = rsu_engine::run(&data, None, "").expect_err("an empty title");
+    assert!(matches!(error, Error::Title { .. }), "{error:?}");
+    assert!(
+        std::error::Error::source(&error).is_none(),
+        "a title that is empty has no cause behind it"
+    );
+}

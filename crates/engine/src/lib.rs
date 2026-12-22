@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use rsu_extremes::{Analysis, Extreme, Held};
 use rsu_model::{Force, ForceRecord};
 
-pub use rsu_extremes::DEFAULT_TOP;
+pub use rsu_extremes::{DEFAULT_TOP, Error as AnalysisError};
 pub use rsu_report::{DEFAULT_TITLE, Section, Sections, VERSION};
 pub use rsu_xlsx::{Error as ReadError, Refusal, Wanted, Workbook};
 
@@ -188,6 +188,7 @@ impl Prepared {
 
 /// Why a run stopped.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
     /// The folder of the workbooks is not there.
     Data {
@@ -209,10 +210,11 @@ pub enum Error {
     /// apart again.
     Read(rsu_xlsx::Error),
     /// The rows hold nothing to analyse.
-    Analyse {
-        /// What the analysis said.
-        message: String,
-    },
+    ///
+    /// The refusal of the analysis is kept as a value, not as a sentence about
+    /// it: a caller that walks the cause of the run reaches the analysis, and
+    /// the window keeps its own Russian sentence for the case.
+    Analyse(rsu_extremes::Error),
     /// The written document cannot be measured.
     Size {
         /// The document that was written.
@@ -237,7 +239,7 @@ impl std::fmt::Display for Error {
                 )
             }
             Error::Read(error) => write!(formatter, "{error}"),
-            Error::Analyse { message } => write!(formatter, "{message}"),
+            Error::Analyse(error) => write!(formatter, "{error}"),
             Error::Size { path, message } => write!(
                 formatter,
                 "{}: the written document cannot be measured: {message}",
@@ -248,7 +250,23 @@ impl std::fmt::Display for Error {
     }
 }
 
-impl std::error::Error for Error {}
+impl std::error::Error for Error {
+    /// The refusal that caused this one, when there is one.
+    ///
+    /// A refusal of the reader, of the analysis or of the writer carries the
+    /// value it came from, so a caller that prints the chain names the file,
+    /// the sheet and the column without taking a sentence apart. A folder that
+    /// is not there, a title that cannot name a file and a size that cannot be
+    /// read have nothing behind them and answer `None`.
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Error::Read(error) => Some(error),
+            Error::Analyse(error) => Some(error),
+            Error::Write(error) => Some(error),
+            Error::Data { .. } | Error::Title { .. } | Error::Size { .. } => None,
+        }
+    }
+}
 
 impl From<rsu_report::Error> for Error {
     fn from(error: rsu_report::Error) -> Self {
@@ -270,9 +288,7 @@ pub fn prepare(data: &Path) -> Result<Prepared, Error> {
     let books = rsu_xlsx::read_folder(data).map_err(Error::Read)?;
     let analysis = {
         let rows: Vec<&ForceRecord> = books.iter().flat_map(Workbook::records).collect();
-        rsu_extremes::analyse(rows.iter().copied()).map_err(|error| Error::Analyse {
-            message: error.to_string(),
-        })?
+        rsu_extremes::analyse(rows.iter().copied()).map_err(Error::Analyse)?
     };
     let peak = peak(&books, &analysis);
     Ok(Prepared {

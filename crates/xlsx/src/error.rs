@@ -23,6 +23,7 @@ impl fmt::Display for Wanted {
 
 /// Why a folder or a workbook could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Error {
     /// The folder does not exist or cannot be listed.
     Folder {

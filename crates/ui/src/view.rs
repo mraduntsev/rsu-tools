@@ -365,6 +365,10 @@ pub fn failure(error: &Error, folder: Option<&std::path::Path>) -> Failure {
             ));
         }
         Error::Read(read) => read_failure(read, &mut lines),
+        // A refusal added after this screen was written. Its own text is the
+        // only line that is still true, and a window that said nothing would be
+        // worse than one that says it in the words of the engine.
+        other => lines.push(line(t("failed.reason"), other.to_string())),
     }
     let named = lines
         .iter()
@@ -446,6 +450,9 @@ fn read_failure(read: &ReadError, lines: &mut Vec<(String, String)>) {
             lines.push(line(t("failed.value"), refusal.found.clone()));
             lines.push(line(t("failed.expected"), wanted(refusal.wanted)));
         }
+        // The same rule as in `failure`: a refusal added after this screen was
+        // written says itself.
+        other => lines.push(line(t("failed.reason"), other.to_string())),
     }
 }
 
@@ -581,9 +588,7 @@ mod tests {
     fn a_refusal_without_a_file_still_names_the_folder() {
         let folder = std::path::Path::new("data").join("example");
         let failure = super::failure(
-            &rsu_engine::Error::Analyse {
-                message: "no rows".to_string(),
-            },
+            &rsu_engine::Error::Analyse(rsu_engine::AnalysisError::NoRows),
             Some(&folder),
         );
         assert_eq!(

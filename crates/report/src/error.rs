@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 /// A document that could not be written.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
     /// The file could not be written, or the package could not be built.
     Write {

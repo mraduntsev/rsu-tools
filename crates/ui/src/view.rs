@@ -6,6 +6,7 @@
 
 use rsu_core::{COUNT_DIGITS, SCREEN_DIGITS, format_bytes, format_number, format_share};
 use rsu_engine::{Error, Peak, Prepared, ReadError, Run, Section, Sections, Wanted};
+use rsu_model::Force;
 
 use crate::screens::Busy;
 use crate::text::t;
@@ -334,19 +335,22 @@ pub fn folder(path: &std::path::Path) -> String {
 /// The heading of the peak card, by the force that governs: `Пик модели по
 /// продольной силе`.
 pub fn peak_title(peak: &Peak) -> String {
-    format!("{} {}", t("report.peak"), force_about(peak.force.name()))
+    format!("{} {}", t("report.peak"), force_about(peak.force))
 }
 
 /// The Russian name of the force in the case the heading needs.
-fn force_about(force: &str) -> &'static str {
+///
+/// The match is on the enumeration, not on the name the force spells: a string
+/// can hold any value, and the fallback of a string match labelled a force it
+/// did not know as the longitudinal one.
+fn force_about(force: Force) -> &'static str {
     match force {
-        "N" => t("force.n"),
-        "MK" => t("force.mk"),
-        "MY" => t("force.my"),
-        "QZ" => t("force.qz"),
-        "MZ" => t("force.mz"),
-        "QY" => t("force.qy"),
-        _ => t("force.n"),
+        Force::N => t("force.n"),
+        Force::Mk => t("force.mk"),
+        Force::My => t("force.my"),
+        Force::Qz => t("force.qz"),
+        Force::Mz => t("force.mz"),
+        Force::Qy => t("force.qy"),
     }
 }
 
@@ -546,6 +550,26 @@ mod tests {
             margin: Some(34.2),
             share: Some(0.032_383_3),
         }
+    }
+
+    #[test]
+    fn force_about_labels_every_force_by_its_own_key() {
+        // A force is an enumeration value, and its label is chosen by the value.
+        // A string can hold anything, and a match on it needs a fallback that
+        // names some force for a value it does not know.
+        let mut labels: Vec<&str> = Force::ALL
+            .iter()
+            .map(|force| super::force_about(*force))
+            .collect();
+        labels.sort();
+        labels.dedup();
+        assert_eq!(
+            labels.len(),
+            Force::ALL.len(),
+            "two forces read alike: {labels:?}"
+        );
+        assert_eq!(super::force_about(Force::Mk), super::t("force.mk"));
+        assert_ne!(super::force_about(Force::Mk), super::t("force.n"));
     }
 
     #[test]

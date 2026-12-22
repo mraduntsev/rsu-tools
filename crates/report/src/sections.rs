@@ -10,7 +10,7 @@ use rsu_core::{
 use rsu_extremes::{Analysis, Error as AnalysisError, Kind, TOLERANCE};
 use rsu_model::{Force, ForceRecord};
 
-use crate::docx::{Align, Body};
+use crate::docx::{Align, Body, Level};
 use crate::{Book, PRODUCT, PURPOSE, Report, Section};
 
 /// The blocks of the document, in the order of `docs/contracts/report.md`.
@@ -79,7 +79,7 @@ fn parts<'a>(report: &'a Report<'_>) -> Vec<Part<'a>> {
 /// sections, and the comparison of the set closes it.
 fn file_block(body: &mut Body, report: &Report<'_>, part: &Part<'_>) {
     body.rule();
-    body.heading(1, &format!("Файл: {}", part.book.file));
+    body.heading(Level::One, &format!("Файл: {}", part.book.file));
     body.bullet(&format!("Лист: {}", sheet(part.book)));
     body.bullet(&format!("Строк: {}", count(part.book.rows)));
     body.bullet(&format!("Элементов: {}", with_range(part.book)));
@@ -137,8 +137,8 @@ fn forces(analysis: &Analysis) -> String {
 
 /// The title, the requisites of the report and what it holds.
 fn title_block(body: &mut Body, report: &Report<'_>) {
-    body.heading(1, report.title);
-    body.heading(3, PRODUCT);
+    body.heading(Level::One, report.title);
+    body.heading(Level::Three, PRODUCT);
     let requisites = [
         ("Программа", PRODUCT.to_string()),
         ("Назначение", PURPOSE.to_string()),
@@ -157,7 +157,7 @@ fn title_block(body: &mut Body, report: &Report<'_>) {
         &[Align::Left, Align::Left],
     );
     body.rule();
-    body.heading(2, "Что в отчёте");
+    body.heading(Level::Two, "Что в отчёте");
     // The list is the selection, not a text about it: a section that is turned
     // off, or that the rows cannot fill, is not promised to the reader.
     let held: Vec<Section> = Section::ALL
@@ -175,7 +175,7 @@ fn title_block(body: &mut Body, report: &Report<'_>) {
 
 /// 1. The files the run read.
 fn files(body: &mut Body, report: &Report<'_>) {
-    body.heading(2, Section::Files.name());
+    body.heading(Level::Two, Section::Files.name());
     let rows: Vec<Vec<String>> = report
         .books
         .iter()
@@ -213,7 +213,7 @@ fn governing(body: &mut Body, analysis: &Analysis, rows: &[&ForceRecord]) {
     if analysis.extremes().is_empty() {
         return;
     }
-    body.heading(2, Section::Extremes.name());
+    body.heading(Level::Two, Section::Extremes.name());
     body.paragraph(
         "Для каждого усилия — его концы, строка, где они достигнуты, и сколько строк их достигают.",
     );
@@ -224,7 +224,7 @@ fn governing(body: &mut Body, analysis: &Analysis, rows: &[&ForceRecord]) {
         ) else {
             continue;
         };
-        body.heading(3, &force.header());
+        body.heading(Level::Three, &force.header());
         if let Some(statistics) = analysis.statistics(force) {
             body.paragraph(&format!(
                 "min {} · max {} · размах {} · среднее {} · |max| {}",
@@ -297,7 +297,7 @@ fn by_group(body: &mut Body, analysis: &Analysis) {
         return;
     }
     body.heading(
-        2,
+        Level::Two,
         &format!("{} (от чего зависит пик)", Section::ByGroup.name()),
     );
     body.paragraph(
@@ -344,7 +344,7 @@ fn by_criterion(body: &mut Body, analysis: &Analysis, rows: &[&ForceRecord]) {
     if analysis.criteria_all().is_empty() {
         return;
     }
-    body.heading(2, Section::ByCriterion.name());
+    body.heading(Level::Two, Section::ByCriterion.name());
     body.paragraph(
         "Для каждого усилия — критерии с наибольшим значением, размах внутри критерия и строка, \
 где максимум достигнут.",
@@ -353,7 +353,7 @@ fn by_criterion(body: &mut Body, analysis: &Analysis, rows: &[&ForceRecord]) {
         // The count sits on the table it describes: a force with fewer criteria
         // than the default keeps a heading that says how many rows it has.
         body.heading(
-            3,
+            Level::Three,
             &format!("{} (топ-{})", criteria.force.header(), criteria.top.len()),
         );
         let rows: Vec<Vec<String>> = criteria
@@ -388,7 +388,7 @@ fn held(body: &mut Body, analysis: &Analysis) {
     if analysis.held_all().is_empty() {
         return;
     }
-    body.heading(2, Section::Held.name());
+    body.heading(Level::Two, Section::Held.name());
     body.paragraph(
         "Большой запас — экстремум держит один элемент; запас около нуля — его делят несколько \
 элементов, и отбрасывать «недонагруженный» нельзя.",
@@ -452,7 +452,7 @@ fn loading(body: &mut Body, analysis: &Analysis, rows: &[&ForceRecord]) {
     if loading.rows.is_empty() {
         return;
     }
-    body.heading(2, Section::Loading.name());
+    body.heading(Level::Two, Section::Loading.name());
     body.paragraph(&format!(
         "Индекс S = Σ |компонента| / |экстремум|, максимум {}. Конструкция работает на строку, а \
 не на отдельную компоненту: худшая строка обычно не является экстремумом ни по одному усилию.",
@@ -507,7 +507,7 @@ fn summary(body: &mut Body, analysis: &Analysis) {
     if analysis.statistics_all().is_empty() {
         return;
     }
-    body.heading(2, Section::Summary.name());
+    body.heading(Level::Two, Section::Summary.name());
     body.paragraph(
         "~0 — доля строк, где усилие ≈ 0: разреженность компонента, а не его значимость.",
     );
@@ -595,7 +595,7 @@ fn comparison(body: &mut Body, report: &Report<'_>) {
         .filter_map(|book| book.analysis.as_ref().err().map(|error| (book, error)))
         .collect();
     if compared.len() < 2 {
-        body.heading(2, "Сравнение файлов");
+        body.heading(Level::Two, "Сравнение файлов");
         body.paragraph("Для сравнения нужно два файла со строками.");
         refuse(body, &refused);
         return;
@@ -604,7 +604,10 @@ fn comparison(body: &mut Body, report: &Report<'_>) {
         .books
         .first()
         .and_then(|book| book.analysis.as_ref().ok());
-    body.heading(2, &format!("Сравнение по {} файлам", count(compared.len())));
+    body.heading(
+        Level::Two,
+        &format!("Сравнение по {} файлам", count(compared.len())),
+    );
     let first = name_of(report.books.first().map(|book| book.file.as_str()));
     match base {
         Some(_) => body.paragraph(&format!(

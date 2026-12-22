@@ -512,3 +512,18 @@ fn the_rows_of_a_folder_are_walked_in_one_place() {
         "the rows of a folder are walked in {walks} places"
     );
 }
+
+/// The headers of the contract are built once per workbook: a second call
+/// would build the same thirteen strings again for every file of the folder.
+#[test]
+fn the_names_of_the_contract_are_built_once_per_book() {
+    let production = include_str!("../src/book.rs")
+        .split("#[cfg(test)]")
+        .next()
+        .unwrap_or_default();
+    let built = production.matches("columns::required()").count();
+    assert_eq!(
+        built, 1,
+        "the headers of the contract are built {built} times per book"
+    );
+}

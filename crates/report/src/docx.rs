@@ -69,6 +69,21 @@ pub(crate) struct Body {
     tables: usize,
 }
 
+/// A heading of level one, two or three.
+///
+/// The level is an enumeration rather than a number: the document has three
+/// styles, and a fourth number would be written with the style of the third
+/// without a word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Level {
+    /// The title of the document, or the heading of a file.
+    One,
+    /// A section of the document.
+    Two,
+    /// A force or a block inside a section.
+    Three,
+}
+
 impl Body {
     /// An empty body.
     pub(crate) fn new() -> Self {
@@ -80,12 +95,12 @@ impl Body {
         self.tables
     }
 
-    /// A heading of level one, two or three.
-    pub(crate) fn heading(&mut self, level: u8, text: &str) {
+    /// A heading of `level`.
+    pub(crate) fn heading(&mut self, level: Level, text: &str) {
         let style = match level {
-            1 => "Heading1",
-            2 => "Heading2",
-            _ => "Heading3",
+            Level::One => "Heading1",
+            Level::Two => "Heading2",
+            Level::Three => "Heading3",
         };
         self.xml.push_str(&format!(
             "<w:p><w:pPr><w:pStyle w:val=\"{style}\"/></w:pPr>{}</w:p>",
@@ -402,9 +417,9 @@ fn page_field() -> String {
 
 /// Writes the package to `target`.
 ///
-/// The document is built in memory and written in one call: a run that stops
-/// halfway through leaves no file that opens as a document and lies about its
-/// sections.
+/// The package is built in memory and put in place by a rename: a run that
+/// stops halfway through leaves the previous document whole, and a target that
+/// did not exist is never left truncated.
 pub(crate) fn save(
     body: Body,
     product: &str,
@@ -434,8 +449,63 @@ pub(crate) fn save(
         path: target.to_path_buf(),
         message: error.to_string(),
     })?;
-    std::fs::write(target, buffer.into_inner()).map_err(|error| Error::Write {
+    // The package goes to a file beside the document and is put in place by a
+    // rename, which replaces the old document in one step: a write that stops
+    // halfway through leaves the previous report whole.
+    let temporary = target.with_extension("tmp");
+    std::fs::write(&temporary, buffer.into_inner()).map_err(|error| Error::Write {
         path: target.to_path_buf(),
         message: error.to_string(),
+    })?;
+    std::fs::rename(&temporary, target).map_err(|error| {
+        // A package that could not be put in place is not left beside the
+        // document: the next run would find it and a reader would not know
+        // which of the two is the report.
+        let _ = std::fs::remove_file(&temporary);
+        Error::Write {
+            path: target.to_path_buf(),
+            message: error.to_string(),
+        }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    use crate::PRODUCT;
+
+    use super::{Body, save};
+
+    /// A folder of this test, under `.artifacts/` of the project.
+    fn folder(name: &str) -> PathBuf {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.artifacts/tmp/report-tests")
+            .join(name);
+        fs::create_dir_all(&folder).expect("a folder of the test");
+        folder
+    }
+
+    /// A document that cannot be written leaves the one before it whole: the
+    /// package goes to a file beside the target and is put in place by a
+    /// rename, so a run that stops halfway through never truncates the report
+    /// a reader already has.
+    #[test]
+    fn a_write_is_atomic_so_a_failed_one_keeps_the_old_document() {
+        let folder = folder("atomic");
+        let target = folder.join("отчёт.docx");
+        fs::write(&target, b"the old document").expect("an old document");
+        // A folder stands where the package would go: the write cannot happen,
+        // and the old document has to survive it.
+        fs::create_dir_all(target.with_extension("tmp")).expect("a folder in the way");
+        let error = save(Body::new(), PRODUCT, "отчёт", "0.0.0", &target)
+            .expect_err("a write that cannot happen");
+        assert!(matches!(error, crate::Error::Write { .. }), "{error:?}");
+        assert_eq!(
+            fs::read(&target).expect("the old document"),
+            b"the old document",
+            "a failed write changed the document"
+        );
+    }
 }

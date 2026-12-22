@@ -185,7 +185,7 @@ pub fn read_workbook(path: &Path) -> Result<Workbook, Error> {
     let Some(header) = locate_header(&range, &names) else {
         return Err(header_error(path, &sheet, &range, &names));
     };
-    let extra = extra_columns(&range, &header);
+    let extra = extra_columns(&range, &header, &names);
     // The rows of a range are counted from its own first row, which is not the
     // first row of the sheet when the sheet begins with empty rows. A refusal
     // names the row the spreadsheet shows, so the start of the range is added.
@@ -300,11 +300,12 @@ fn locate_header(range: &Range<Data>, names: &[String]) -> Option<Header> {
 ///
 /// A column is one when its header is not a service name and at least one cell
 /// below it holds a number, so a wider export reads without a change of code.
-fn extra_columns(range: &Range<Data>, header: &Header) -> Vec<(usize, String)> {
-    let required = columns::required();
+/// `names` are the headers of the contract, built once for this book: a second
+/// call would build the same thirteen strings again for every workbook.
+fn extra_columns(range: &Range<Data>, header: &Header, names: &[String]) -> Vec<(usize, String)> {
     let mut extra = Vec::new();
     for (position, name) in header.texts.iter().enumerate() {
-        if name.is_empty() || required.contains(name) || columns::is_service(name) {
+        if name.is_empty() || names.contains(name) || columns::is_service(name) {
             continue;
         }
         let holds_a_number = range

@@ -344,7 +344,7 @@ pub fn prepare(data: &Path) -> Result<Prepared, Error> {
         analyses,
         analysis,
         peak,
-        reports: rsu_config::Config::reports_dir_for(data),
+        reports: rsu_config::reports_dir_for(data),
     })
 }
 
@@ -352,7 +352,7 @@ pub fn prepare(data: &Path) -> Result<Prepared, Error> {
 /// the document.
 ///
 /// `out` is the folder of the report; without it the report goes next to the
-/// data folder (`rsu_config::Config::reports_dir_for`). This is [`prepare`] and
+/// data folder (`rsu_config::reports_dir_for`). This is [`prepare`] and
 /// [`Prepared::write`] in a row, which is the whole of the command line's run.
 ///
 /// The title is checked by [`Prepared::write`], which is the one place that

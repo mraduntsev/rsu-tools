@@ -92,9 +92,9 @@ in a screen or in a test is a fact about nothing.
 | `vysotnye_otmetki.txt` | `rsu-split` | no storeys |
 | `силы_с_жесткостью.csv` | `rsu-xlsx` | the workbooks are the whole input |
 
-the original tool did. `rsu-config` still spells `data/tab` and
-`марки_элементы.csv`; `U02` removes those two names together with the split tab,
-so the code holds no path of a file this version does not read.
+the original tool did. `rsu-config` holds no path of a file this version does
+not read: the names of the split tab and of the marks table left with `U02`,
+and `W13` took the last two of them, which no caller had asked for.
 
 ## What is not an input
 

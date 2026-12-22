@@ -194,6 +194,31 @@ fn a_cell_that_is_not_a_number_names_the_file_the_row_and_the_column() {
 }
 
 #[test]
+fn a_workbook_without_rows_is_analysed_on_its_own() {
+    let folder = folder("empty-beside");
+    let data = folder.join("data");
+    book(
+        &data.join("полная.xlsx"),
+        &[Line {
+            element: 1,
+            load_case: 1,
+            group: "A1",
+            forces: [Some(1.0), None, None, None, None, None],
+        }],
+    );
+    book(&data.join("пустая.xlsx"), &[]);
+    let prepared = prepare(&data).expect("one workbook gave a row");
+    let analyses = prepared.analyses();
+    assert_eq!(analyses.len(), 2, "one analysis per workbook");
+    assert!(analyses[0].is_ok(), "the first workbook holds a row");
+    assert!(
+        matches!(analyses[1], Err(rsu_engine::AnalysisError::NoRows)),
+        "the empty workbook says why it says nothing: {:?}",
+        analyses[1]
+    );
+}
+
+#[test]
 fn the_cause_of_a_refusal_is_reachable_from_the_error() {
     let folder = folder("cause-analysis");
     let data = folder.join("data");

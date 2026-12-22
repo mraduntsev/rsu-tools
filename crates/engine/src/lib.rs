@@ -92,6 +92,12 @@ pub struct SecondPlace {
 #[derive(Debug, Clone)]
 pub struct Prepared {
     books: Vec<Workbook>,
+    /// The analysis of each workbook on its own, in the order of `books`.
+    ///
+    /// A workbook with a header and no row refuses the analysis, and that
+    /// refusal is kept: the document names the file and says there is nothing
+    /// to compare, instead of the file disappearing from the table.
+    analyses: Vec<Result<Analysis, AnalysisError>>,
     analysis: Analysis,
     peak: Option<Peak>,
     reports: PathBuf,
@@ -101,6 +107,11 @@ impl Prepared {
     /// The workbooks the read found, in the order it read them.
     pub fn books(&self) -> &[Workbook] {
         &self.books
+    }
+
+    /// The analysis of each workbook on its own, in the order of [`Self::books`].
+    pub fn analyses(&self) -> &[Result<Analysis, AnalysisError>] {
+        &self.analyses
     }
 
     /// The analysis of all the rows together.
@@ -144,13 +155,15 @@ impl Prepared {
         let named: Vec<rsu_report::Book> = self
             .books
             .iter()
-            .map(|book| rsu_report::Book {
+            .zip(&self.analyses)
+            .map(|(book, analysis)| rsu_report::Book {
                 file: book.file().to_string(),
                 sheet: book.sheet().to_string(),
                 longest: book.chosen_longest(),
                 rows: book.rows(),
                 elements: book.elements().len(),
                 range: book.element_range(),
+                analysis: analysis.clone(),
             })
             .collect();
         let folder = match out {
@@ -286,6 +299,10 @@ pub fn prepare(data: &Path) -> Result<Prepared, Error> {
         });
     }
     let books = rsu_xlsx::read_folder(data).map_err(Error::Read)?;
+    let analyses: Vec<Result<Analysis, AnalysisError>> = books
+        .iter()
+        .map(|book| rsu_extremes::analyse(book.records()))
+        .collect();
     let analysis = {
         let rows: Vec<&ForceRecord> = books.iter().flat_map(Workbook::records).collect();
         rsu_extremes::analyse(rows.iter().copied()).map_err(Error::Analyse)?
@@ -293,6 +310,7 @@ pub fn prepare(data: &Path) -> Result<Prepared, Error> {
     let peak = peak(&books, &analysis);
     Ok(Prepared {
         books,
+        analyses,
         analysis,
         peak,
         reports: rsu_config::Config::reports_dir_for(data),

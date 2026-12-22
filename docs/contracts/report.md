@@ -41,7 +41,11 @@ What the report file must contain. The source of the numbers is
 7. **Summary** — range, mean, σ, quartiles p25/p50/p75, tails p01/p99, share
    of zeros.
 8. **Comparison** — only when more than one file was read: percentages
-   against the first file.
+   against the first file. The heading counts the files the table holds, not the
+   files that were read: a file whose rows say nothing is named below the table
+   with the reason, so a file that could not be compared does not read as a file
+   that was not read. The analysis of a file is made once, by the run, and the
+   writer does not compute it again.
 
 A run writes the sections the caller asks for, and three of them are not a
 choice: 1, 2 and 7 are written always. A document that does not say what it read

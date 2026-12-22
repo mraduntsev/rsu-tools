@@ -15,7 +15,7 @@ mod sections;
 
 use std::path::Path;
 
-use rsu_extremes::Analysis;
+use rsu_extremes::{Analysis, Error as AnalysisError};
 use rsu_model::ForceRecord;
 
 pub use error::Error;
@@ -37,7 +37,7 @@ pub const DEFAULT_TITLE: &str = "экстремумы_РСУ";
 ///
 /// The document says which files were read and how large each one is; it does
 /// not read a workbook itself, so the run maps its books to these rows.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Book {
     /// File name of the workbook, as the folder spells it.
     pub file: String,
@@ -51,6 +51,13 @@ pub struct Book {
     pub elements: usize,
     /// First and last element number, when the workbook holds a row.
     pub range: Option<(u32, u32)>,
+    /// What the rows of this file say on their own, or why they say nothing.
+    ///
+    /// The comparison needs one analysis per file, and the run already has it.
+    /// The document must not analyse the books again at the moment it writes
+    /// them: a second answer to the same question is a second place to disagree,
+    /// and a file whose rows are empty would be dropped without a word.
+    pub analysis: Result<Analysis, AnalysisError>,
 }
 
 /// Everything the document is made of.

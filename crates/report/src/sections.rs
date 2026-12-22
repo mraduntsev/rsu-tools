@@ -7,11 +7,11 @@ use rsu_core::{
     COUNT_DIGITS, FORCE_DIGITS, RATIO_DIGITS, SCORE_DIGITS, format_delta, format_number,
     format_share,
 };
-use rsu_extremes::{Analysis, Kind, TOLERANCE};
+use rsu_extremes::{Analysis, Error as AnalysisError, Kind, TOLERANCE};
 use rsu_model::{Force, ForceRecord};
 
 use crate::docx::{Align, Body};
-use crate::{PRODUCT, PURPOSE, Report, Section};
+use crate::{Book, PRODUCT, PURPOSE, Report, Section};
 
 /// The blocks of the document, in the order of `docs/contracts/report.md`.
 ///
@@ -474,26 +474,44 @@ fn summary(body: &mut Body, report: &Report<'_>) {
 /// The section is absent when one file was read: a comparison of a file with
 /// itself is a table of zeroes, and a zero that means "no other file" reads as
 /// a zero the export gave.
+///
+/// The analysis of a file is made once, by the run, and travels with the file.
+/// A file whose rows say nothing keeps its place in the section as a sentence
+/// with the reason: a file that silently left the table would read as a file
+/// the run never read.
 fn comparison(body: &mut Body, report: &Report<'_>) {
-    let analyses: Vec<Option<Analysis>> = (0..report.books.len())
-        .map(|index| rsu_extremes::analyse(rows_of(report, index).iter().copied()).ok())
+    let compared: Vec<(&Book, &Analysis)> = report
+        .books
+        .iter()
+        .filter_map(|book| book.analysis.as_ref().ok().map(|analysis| (book, analysis)))
         .collect();
-    let Some(base) = analyses.first().and_then(Option::as_ref) else {
+    let refused: Vec<(&Book, &AnalysisError)> = report
+        .books
+        .iter()
+        .filter_map(|book| book.analysis.as_ref().err().map(|error| (book, error)))
+        .collect();
+    if compared.len() < 2 {
+        body.heading(2, "Сравнение файлов");
+        body.paragraph("Для сравнения нужно два файла со строками.");
+        refuse(body, &refused);
         return;
-    };
-    body.heading(
-        2,
-        &format!("Сравнение по {} файлам", count(report.books.len())),
-    );
-    body.paragraph(&format!(
-        "Δ — отличие от первого файла ({}), в процентах.",
-        name_of(report.books.first().map(|book| book.file.as_str()))
-    ));
+    }
+    let base = report
+        .books
+        .first()
+        .and_then(|book| book.analysis.as_ref().ok());
+    body.heading(2, &format!("Сравнение по {} файлам", count(compared.len())));
+    let first = name_of(report.books.first().map(|book| book.file.as_str()));
+    match base {
+        Some(_) => body.paragraph(&format!(
+            "Δ — отличие от первого файла ({first}), в процентах."
+        )),
+        None => body.paragraph(&format!(
+            "Δ не считается: первый файл ({first}) строк не дал."
+        )),
+    }
     let mut rows: Vec<Vec<String>> = Vec::new();
-    for (book, analysis) in report.books.iter().zip(&analyses) {
-        let Some(analysis) = analysis else {
-            continue;
-        };
+    for (book, analysis) in &compared {
         for force in Force::ALL {
             let (Some(low), Some(high)) = (
                 analysis.extreme(force, Kind::Min),
@@ -510,11 +528,13 @@ fn comparison(body: &mut Body, report: &Report<'_>) {
                 force_value(high.value - low.value),
                 change(
                     high.value,
-                    base.extreme(force, Kind::Max).map(|end| end.value),
+                    base.and_then(|base| base.extreme(force, Kind::Max))
+                        .map(|end| end.value),
                 ),
                 change(
                     low.value,
-                    base.extreme(force, Kind::Min).map(|end| end.value),
+                    base.and_then(|base| base.extreme(force, Kind::Min))
+                        .map(|end| end.value),
                 ),
             ]);
         }
@@ -542,17 +562,25 @@ fn comparison(body: &mut Body, report: &Report<'_>) {
             Align::Right,
         ],
     );
+    refuse(body, &refused);
 }
 
-/// The rows of one workbook of the report.
-fn rows_of<'a>(report: &Report<'a>, index: usize) -> &'a [&'a ForceRecord] {
-    let mut start: usize = 0;
-    for book in report.books.iter().take(index) {
-        start = start.saturating_add(book.rows);
+/// Names every file that gave no comparison, with the reason.
+fn refuse(body: &mut Body, refused: &[(&Book, &AnalysisError)]) {
+    for (book, error) in refused {
+        body.paragraph(&format!("{} — {}", book.file, reason(error)));
     }
-    let length = report.books.get(index).map(|book| book.rows).unwrap_or(0);
-    let end = start.saturating_add(length);
-    report.rows.get(start..end).unwrap_or_default()
+}
+
+/// Why a file gave no comparison, in the words of the document.
+///
+/// The refusal is a value, and the document is Russian: its sentence is written
+/// here rather than taken from the text of the code.
+fn reason(error: &AnalysisError) -> &'static str {
+    match error {
+        AnalysisError::NoRows => "строк нет, сравнивать нечего",
+        _ => "строки не дали анализа",
+    }
 }
 
 /// The change of a value against the value of the first file, as a share.

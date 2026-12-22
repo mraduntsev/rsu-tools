@@ -69,25 +69,36 @@ fn rows() -> Vec<ForceRecord> {
     ]
 }
 
+/// A workbook as the document names it, made of the rows the caller gives.
+///
+/// The analysis of the rows travels with the book: the document compares the
+/// files and does not analyse them again.
+fn book(file: &str, records: &[&ForceRecord]) -> Book {
+    let mut elements: Vec<u32> = records.iter().map(|record| record.element).collect();
+    elements.sort_unstable();
+    elements.dedup();
+    let range = match (elements.first(), elements.last()) {
+        (Some(first), Some(last)) => Some((*first, *last)),
+        _ => None,
+    };
+    Book {
+        file: file.to_string(),
+        sheet: "Стержни".to_string(),
+        longest: false,
+        rows: records.len(),
+        elements: elements.len(),
+        range,
+        analysis: analyse(records.iter().copied()),
+    }
+}
+
 /// The two workbooks the rows belong to, as the document names them.
 fn books() -> Vec<Book> {
+    let rows = rows();
+    let references: Vec<&ForceRecord> = rows.iter().collect();
     vec![
-        Book {
-            file: "С3_Р3-2-1.xlsx".to_string(),
-            sheet: "Стержни".to_string(),
-            longest: false,
-            rows: 3,
-            elements: 3,
-            range: Some((3416, 3465)),
-        },
-        Book {
-            file: "С3_Р3-2.xlsx".to_string(),
-            sheet: "Стержни".to_string(),
-            longest: false,
-            rows: 3,
-            elements: 3,
-            range: Some((11966, 12621)),
-        },
+        book("С3_Р3-2-1.xlsx", &references[0..3]),
+        book("С3_Р3-2.xlsx", &references[3..6]),
     ]
 }
 
@@ -360,6 +371,45 @@ fn a_report_of_one_book_has_no_comparison() {
 }
 
 #[test]
+fn a_file_without_rows_is_named_and_does_not_count_in_the_heading() {
+    let rows = rows();
+    let references: Vec<&ForceRecord> = rows.iter().collect();
+    let analysis = analyse(references.iter().copied()).expect("six rows");
+    let books = [
+        book("первый.xlsx", &references[0..2]),
+        book("второй.xlsx", &references[2..4]),
+        book("пустой-1.xlsx", &[]),
+        book("третий.xlsx", &references[4..6]),
+        book("пустой-2.xlsx", &[]),
+    ];
+    let target = folder("empty-book").join("сравнение.docx");
+    let report = Report {
+        books: &books,
+        rows: &references,
+        analysis: &analysis,
+        title: "сравнение",
+        generated: "21.12.2026 10:00",
+        sections: &Sections::all(),
+    };
+    report.write(&target).expect("a document");
+    let body = part(&target, "word/document.xml");
+    assert!(
+        body.contains("Сравнение по 3 файлам"),
+        "the heading counts the files of the table, not the files read"
+    );
+    assert!(
+        !body.contains("Сравнение по 5 файлам"),
+        "five files were read and three gave a comparison"
+    );
+    for file in ["пустой-1.xlsx", "пустой-2.xlsx"] {
+        assert!(
+            body.contains(&format!("{file} — строк нет")),
+            "the file {file} left the table without a word"
+        );
+    }
+}
+
+#[test]
 fn rows_that_are_not_the_rows_of_the_books_are_refused() {
     let books = books();
     let rows = rows();
@@ -392,14 +442,7 @@ fn a_name_of_the_export_cannot_break_the_document() {
     )];
     let references: Vec<&ForceRecord> = rows.iter().collect();
     let analysis = analyse(references.iter().copied()).expect("one row");
-    let books = [Book {
-        file: "книга.xlsx".to_string(),
-        sheet: "Стержни".to_string(),
-        longest: false,
-        rows: 1,
-        elements: 1,
-        range: Some((1, 1)),
-    }];
+    let books = [book("книга.xlsx", &references)];
     let target = folder("escaping").join("экранирование.docx");
     let report = Report {
         books: &books,
@@ -428,14 +471,7 @@ fn a_control_character_and_a_line_feed_do_not_break_the_document() {
     let rows = [record];
     let references: Vec<&ForceRecord> = rows.iter().collect();
     let analysis = analyse(references.iter().copied()).expect("one row");
-    let books = [Book {
-        file: "книга.xlsx".to_string(),
-        sheet: "Стержни".to_string(),
-        longest: false,
-        rows: 1,
-        elements: 1,
-        range: Some((1, 1)),
-    }];
+    let books = [book("книга.xlsx", &references)];
     let target = folder("control").join("управляющие.docx");
     let report = Report {
         books: &books,

@@ -313,6 +313,29 @@ fn the_files_and_the_peak_are_written_even_when_the_selection_omits_them() {
 }
 
 #[test]
+fn the_group_section_of_rows_with_an_empty_group_is_not_available() {
+    let rows = vec![
+        row(1, 1, 1, "", &[(Force::N, -5.0)]),
+        row(2, 1, 1, "", &[(Force::N, 3.0)]),
+    ];
+    let references: Vec<&ForceRecord> = rows.iter().collect();
+    let analysis = analyse(references.iter().copied()).expect("two rows");
+    let books = vec![book("С3_Р3-2-1.xlsx", &references)];
+    let report = Report {
+        books: &books,
+        rows: &references,
+        analysis: &analysis,
+        title: DEFAULT_TITLE,
+        generated: "22.12.2026 10:00",
+        sections: &Sections::all(),
+    };
+    assert!(
+        !report.holds(Section::ByGroup),
+        "an empty Г names no group, so the section has nothing to show"
+    );
+}
+
+#[test]
 fn a_section_with_nothing_to_say_is_not_available() {
     let books = books();
     let rows = rows();

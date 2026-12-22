@@ -78,6 +78,11 @@ impl ByGroup {
             let Some(record) = records.get(*index) else {
                 continue;
             };
+            // An empty `Г` is a row the export left without a group: it carries
+            // the force, but it names no group, so it widens none.
+            if record.group.is_empty() {
+                continue;
+            }
             let ends = buckets
                 .entry(record.group.as_str())
                 .or_insert((*value, *value));

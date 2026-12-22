@@ -159,7 +159,11 @@ where
         return Err(Error::NoRows);
     }
     let elements: BTreeSet<u32> = records.iter().map(|record| record.element).collect();
-    let groups: BTreeSet<String> = records.iter().map(|record| record.group.clone()).collect();
+    let groups: BTreeSet<String> = records
+        .iter()
+        .filter(|record| !record.group.is_empty())
+        .map(|record| record.group.clone())
+        .collect();
     let mut extremes = Vec::new();
     let mut statistics = Vec::new();
     let mut held = Vec::new();

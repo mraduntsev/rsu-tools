@@ -237,3 +237,39 @@ fn a_sign_change_is_the_distance_between_the_two_and_has_no_share() {
     assert_eq!(min.margin(), Some(105.0), "from -100 to 5");
     assert_eq!(min.margin_share(), None);
 }
+
+/// One row with the axial force given and the load group the caller names.
+fn row_in_group(element: u32, group: &str, axial: f64) -> ForceRecord {
+    let mut record = row(element, 1, axial);
+    record.group = group.to_string();
+    record
+}
+
+#[test]
+fn an_empty_group_is_not_a_group() {
+    let rows = [row_in_group(1, "", -5.0), row_in_group(2, "", 3.0)];
+    let analysis = analyse(&rows).expect("two rows");
+    assert!(
+        analysis.groups().is_empty(),
+        "an empty Г names no group, so the list of groups is empty"
+    );
+    assert!(
+        analysis.by_group(Force::N).is_none(),
+        "a cut by a group that no row names has nothing to say"
+    );
+}
+
+#[test]
+fn a_named_group_survives_next_to_an_empty_group() {
+    let rows = [row_in_group(1, "", -5.0), row_in_group(2, "A1", 3.0)];
+    let analysis = analyse(&rows).expect("two rows");
+    assert_eq!(analysis.groups().len(), 1);
+    assert_eq!(analysis.groups().first().map(String::as_str), Some("A1"));
+    let by_group = analysis.by_group(Force::N).expect("a named group");
+    assert_eq!(by_group.groups.len(), 1);
+    assert_eq!(
+        by_group.group("A1").map(|range| (range.lo, range.hi)),
+        Some((3.0, 3.0)),
+        "the row without a group does not widen the named one"
+    );
+}

@@ -94,26 +94,27 @@ pub fn name(run: &Run) -> String {
 }
 
 /// How many sections the document will hold: `Включено 8 из 8 разделов`.
-pub fn sections(sections: &Sections, prepared: &Prepared) -> String {
-    let held = Section::ALL
-        .iter()
-        .filter(|section| sections.holds(**section) && prepared.available(**section))
-        .count();
+///
+/// `fills` answers what the rows can fill — only the prepared set knows it — and
+/// every label of the window counts through [`held_count`], so the header, the
+/// card of the file and the line of the built document name one number.
+pub fn sections(sections: &Sections, fills: impl Fn(Section) -> bool) -> String {
     format!(
-        "{} {held} из {} разделов",
+        "{} {} из {} разделов",
         t("report.enabled"),
+        held_count(sections, &fills),
         Section::ALL.len()
     )
 }
 
 /// The sections that are on: `8`.
-pub fn held(sections: &Sections) -> String {
-    count(held_count(sections))
+pub fn held(sections: &Sections, fills: impl Fn(Section) -> bool) -> String {
+    count(held_count(sections, &fills))
 }
 
 /// What the document will hold, before it is written: `8 разделов · DOCX`.
-pub fn planned(sections: &Sections) -> String {
-    let held = held_count(sections);
+pub fn planned(sections: &Sections, fills: impl Fn(Section) -> bool) -> String {
+    let held = held_count(sections, &fills);
     format!(
         "{} {} · DOCX",
         held,
@@ -123,10 +124,14 @@ pub fn planned(sections: &Sections) -> String {
 
 /// The note under the file in the docks: `не собран · DOCX`, `8 разделов ·
 /// 71,0 КБ · DOCX`.
-pub fn file_note(run: Option<&Run>, sections: &Sections) -> String {
+pub fn file_note(
+    run: Option<&Run>,
+    sections: &Sections,
+    fills: impl Fn(Section) -> bool,
+) -> String {
     match run {
         Some(run) => {
-            let held = held_count(sections);
+            let held = held_count(sections, &fills);
             format!(
                 "{} {} · {} · DOCX",
                 held,
@@ -138,11 +143,16 @@ pub fn file_note(run: Option<&Run>, sections: &Sections) -> String {
     }
 }
 
-/// How many sections of the set are on.
-fn held_count(sections: &Sections) -> usize {
+/// How many sections of the set are on: the one answer of the window.
+///
+/// The row `W06`: the header of the sections counted what the rows can fill, the
+/// card of the file and the line of the built document counted what the caller
+/// left on, and on a folder of one workbook the two answers were 7 and 8. There
+/// is one count, and it takes both halves of the question.
+fn held_count(sections: &Sections, fills: &impl Fn(Section) -> bool) -> usize {
     Section::ALL
         .iter()
-        .filter(|section| sections.holds(**section))
+        .filter(|section| sections.holds(**section) && fills(**section))
         .count()
 }
 
@@ -289,8 +299,8 @@ pub fn errors(failed: bool) -> String {
 
 /// What the built document holds: `8 разделов · 114 таблиц · 71,0 КБ · собран
 /// 21.12.2026 14:32`.
-pub fn built(run: &Run, sections: &Sections) -> String {
-    let held = held_count(sections);
+pub fn built(run: &Run, sections: &Sections, fills: impl Fn(Section) -> bool) -> String {
+    let held = held_count(sections, &fills);
     let sections = format!("{} {}", held, plural(held, "раздел", "раздела", "разделов"));
     format!(
         "{} · {} · {} · {} {}",
@@ -565,6 +575,25 @@ mod tests {
     }
 
     #[test]
+    fn one_held_count_answers_for_every_label() {
+        let all = Sections::all();
+        // A folder of one workbook fills every section but the comparison, and
+        // the document of it holds seven.
+        let mut run = a_run();
+        run.books = 1;
+        assert_eq!(
+            super::held(&all, |section| section != Section::Comparison),
+            "7",
+            "the card of the file counts what the document holds"
+        );
+        let built = super::built(&run, &all, |section| section != Section::Comparison);
+        assert!(
+            built.starts_with("7 разделов"),
+            "the line of the built document counts 7, not 8: {built}"
+        );
+    }
+
+    #[test]
     fn the_sections_are_counted_from_the_set_the_engine_answers() {
         let sections = Sections::all();
         assert!(sections.holds(Section::Files));
@@ -623,7 +652,7 @@ mod tests {
     #[test]
     fn the_built_line_names_the_sections_the_tables_and_the_size() {
         let run = a_run();
-        let line = super::built(&run, &rsu_engine::Sections::all());
+        let line = super::built(&run, &rsu_engine::Sections::all(), |_| true);
         assert_eq!(
             line,
             "8 разделов · 114 таблиц · 69,3 КБ · собран 21.12.2026 14:32"

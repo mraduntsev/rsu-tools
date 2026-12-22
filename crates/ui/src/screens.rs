@@ -563,12 +563,27 @@ impl Shell {
             ui.vertical(|ui| {
                 ui.label(RichText::new(self.document_name()).size(tokens.text_s));
                 ui.label(
-                    RichText::new(view::file_note(self.run.as_ref(), &self.sections))
-                        .size(tokens.text_xs)
-                        .color(tokens.muted),
+                    RichText::new(view::file_note(
+                        self.run.as_ref(),
+                        &self.sections,
+                        |section| self.fills(section),
+                    ))
+                    .size(tokens.text_xs)
+                    .color(tokens.muted),
                 );
             });
         });
+    }
+
+    /// What the set of rows can fill: every section before a read, the prepared
+    /// answer after it.
+    ///
+    /// The window asks this and nothing else about availability, so a section
+    /// that the rows cannot fill leaves the count of every label at once.
+    fn fills(&self, section: Section) -> bool {
+        self.prepared
+            .as_ref()
+            .is_none_or(|prepared| prepared.available(section))
     }
 
     /// The name of the document, written or not.
@@ -601,7 +616,12 @@ impl Shell {
                     property(ui, tokens, t("export.folder"), &view::folder_of_run(run));
                     property(ui, tokens, t("file.size"), &view::size(run));
                     property(ui, tokens, t("file.built"), &run.generated);
-                    property(ui, tokens, t("file.sections"), &view::held(&self.sections));
+                    property(
+                        ui,
+                        tokens,
+                        t("file.sections"),
+                        &view::held(&self.sections, |section| self.fills(section)),
+                    );
                     property(ui, tokens, t("file.tables"), &view::count(run.tables));
                     ui.add_space(tokens.space_m);
                     heading(ui, tokens, t("file.source"));
@@ -899,9 +919,11 @@ fn ready(
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.label(
-                RichText::new(view::sections(sections, prepared))
-                    .size(tokens.text_s)
-                    .color(tokens.muted),
+                RichText::new(view::sections(sections, |section| {
+                    prepared.available(section)
+                }))
+                .size(tokens.text_s)
+                .color(tokens.muted),
             );
         });
     });
@@ -929,9 +951,11 @@ fn ready(
         ui.vertical(|ui| {
             ui.label(RichText::new(document).size(tokens.text_s));
             ui.label(
-                RichText::new(view::planned(sections))
-                    .size(tokens.text_xs)
-                    .color(tokens.muted),
+                RichText::new(view::planned(sections, |section| {
+                    prepared.available(section)
+                }))
+                .size(tokens.text_xs)
+                .color(tokens.muted),
             );
         });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1128,9 +1152,11 @@ fn built(
                             .strong(),
                     );
                     ui.label(
-                        RichText::new(view::built(run, sections))
-                            .size(tokens.text_s)
-                            .color(tokens.muted),
+                        RichText::new(view::built(run, sections, |section| {
+                            prepared.available(section)
+                        }))
+                        .size(tokens.text_s)
+                        .color(tokens.muted),
                     );
                     ui.label(
                         RichText::new(view::folder_of_run(run))

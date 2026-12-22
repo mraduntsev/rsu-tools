@@ -18,8 +18,9 @@ window. The window calls the same engine crate; it holds no logic of its own.
   `--out` defaults to the reports folder next to it (`rsu-config::reports_dir_for`).
   `--name` is the title of the report and the name of its file; it defaults to
   `экстремумы_РСУ`. A title that cannot become a file name — empty, with a
-  separator, with a trailing dot — is refused with exit `1` and is not cleaned
-  up silently.
+  separator, with a trailing dot, with a control character, or a name Windows
+  keeps for a device (`CON`, `NUL`, `LPT1`, also with an extension and in any
+  case) — is refused with exit `1` and is not cleaned up silently.
 - `read` is how a folder is checked before a report: one line per workbook — the
   sheet, the number of rows, the number of elements and the range of element
   numbers — then the totals. It writes nothing, so it is safe on a folder that is

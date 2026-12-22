@@ -26,6 +26,17 @@ pub use rsu_xlsx::{Error as ReadError, Refusal, Wanted, Workbook};
 /// the run refuses it instead of guessing.
 const FORBIDDEN: [char; 9] = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
 
+/// The names Windows keeps for its devices, whatever the extension.
+///
+/// A file named `CON`, `NUL` or `LPT1` — and `CON.txt` as well — cannot be
+/// created: the name is a device, not a file, and the operating system answers
+/// as if the write had happened. The comparison ignores case, the way the file
+/// system does.
+const DEVICES: [&str; 22] = [
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
 /// What a run wrote and what it read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run {
@@ -395,6 +406,24 @@ fn check_title(title: &str) -> Result<(), Error> {
             reason: format!("it holds {character:?}"),
         });
     }
+    if let Some(character) = title.chars().find(|character| character.is_control()) {
+        return Err(Error::Title {
+            title: title.to_string(),
+            reason: format!("it holds the control character {:#04x}", character as u32),
+        });
+    }
+    // A device name is reserved with any extension and in any case: `CON.txt`
+    // is the console as well, so the stem is what the check reads.
+    let stem = title.split_once('.').map_or(title, |(stem, _)| stem);
+    if DEVICES
+        .iter()
+        .any(|device| device.eq_ignore_ascii_case(stem))
+    {
+        return Err(Error::Title {
+            title: title.to_string(),
+            reason: "it is a name Windows keeps for a device".to_string(),
+        });
+    }
     if title.trim() != title || title.ends_with('.') {
         return Err(Error::Title {
             title: title.to_string(),
@@ -411,6 +440,34 @@ mod tests {
     #[test]
     fn a_title_of_the_reference_report_is_accepted() {
         assert!(check_title("экстремумы_РСУ").is_ok());
+    }
+
+    #[test]
+    fn a_title_that_names_a_device_or_holds_a_control_character_is_refused() {
+        // `NUL` and `CON` are devices on Windows, not files, and a control
+        // character is not something a reader can type into a name. Each of the
+        // three is a different reason, so each answer must read differently.
+        let errors: Vec<String> = ["NUL", "CON", "a\nb"]
+            .iter()
+            .filter_map(|title| check_title(title).err().map(|error| error.to_string()))
+            .collect();
+        assert_eq!(
+            errors.len(),
+            3,
+            "a title Windows cannot use was accepted: {errors:?}"
+        );
+        let mut distinct = errors.clone();
+        distinct.sort();
+        distinct.dedup();
+        assert_eq!(
+            distinct.len(),
+            errors.len(),
+            "two refusals read alike: {errors:?}"
+        );
+        // The reserved name is reserved with an extension and in any case.
+        for title in ["CON.txt", "nul", "Lpt9"] {
+            assert!(check_title(title).is_err(), "{title:?} was accepted");
+        }
     }
 
     #[test]

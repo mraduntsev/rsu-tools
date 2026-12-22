@@ -336,14 +336,21 @@ impl Cell<'_> {
     }
 
     /// Reads a cell that holds a number or nothing.
+    ///
+    /// A cell that parses to `NaN` or to an infinity is not a number of the
+    /// export: `NaN` is not a value at all and `1e400` is past the largest
+    /// `f64`, and either would spread through every statistic of the column
+    /// while looking like a value that came from the sheet. The refusal quotes
+    /// the cell, so a reader can find it.
     fn number(&self, row: &[Data], position: usize, column: &str) -> Result<Option<f64>, Error> {
         match cell_at(row, position) {
             Data::Empty => Ok(None),
             Data::Int(value) => Ok(Some(*value as f64)),
-            Data::Float(value) => Ok(Some(*value)),
+            Data::Float(value) if value.is_finite() => Ok(Some(*value)),
+            Data::Float(value) => Err(self.refuse(column, value.to_string(), Wanted::Number)),
             Data::String(text) => match text.trim().parse::<f64>() {
-                Ok(value) => Ok(Some(value)),
-                Err(_) => Err(self.refuse(column, text.clone(), Wanted::Number)),
+                Ok(value) if value.is_finite() => Ok(Some(value)),
+                _ => Err(self.refuse(column, text.clone(), Wanted::Number)),
             },
             other => Err(self.refuse(column, other.to_string(), Wanted::Number)),
         }

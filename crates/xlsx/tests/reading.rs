@@ -141,6 +141,29 @@ fn an_empty_force_cell_is_not_zero() {
 }
 
 #[test]
+fn a_text_cell_that_is_not_a_finite_number_is_a_refusal() {
+    // `NaN` and `1e400` parse as `f64`: the first is not a number at all, the
+    // second is past the largest one. Either would poison the column of every
+    // statistic downstream, so the reader refuses the cell it found.
+    for text in ["NaN", "1e400", "inf"] {
+        let path = folder("not-finite").join(format!("С3_Р3-2-{text}.xlsx"));
+        write(
+            &path,
+            &[("Стержни", vec![header(), row(12621.0, Cell::Text(text))])],
+        );
+        match read_workbook(&path) {
+            Err(Error::Row(refusal)) => {
+                assert_eq!(refusal.row, 2, "the refusal names the row of the sheet");
+                assert_eq!(refusal.column, "N, т");
+                assert_eq!(refusal.found, text, "the refusal quotes the cell");
+                assert_eq!(refusal.wanted, Wanted::Number);
+            }
+            other => panic!("expected a refusal of the cell, got {other:?}"),
+        }
+    }
+}
+
+#[test]
 fn a_book_without_the_named_sheet_reads_the_longest_one_and_says_so() {
     let path = folder("longest-sheet").join("С3_Р3-2.xlsx");
     write(

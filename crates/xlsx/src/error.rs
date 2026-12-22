@@ -16,7 +16,7 @@ impl fmt::Display for Wanted {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Wanted::Whole => write!(out, "a whole number from 0 to 4294967295"),
-            Wanted::Number => write!(out, "a number or an empty cell"),
+            Wanted::Number => write!(out, "a finite number or an empty cell"),
         }
     }
 }

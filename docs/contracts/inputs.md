@@ -60,10 +60,14 @@ does not stop the folder.
 
 A workbook is an input when it has the sheet `Стержни` — or, when the export
 names it otherwise, the longest sheet, as above — a header in the first row that
-names the thirteen columns of the table above, and a number in every force cell.
-Anything else is not an export of the analysis program: the run stops and the
-message names the workbook, the sheet and the row. When there is no row to name,
-it names the workbook and the sheet. Guessing is not a fallback.
+names the thirteen columns of the table above, and a finite number in every force
+cell. A cell that parses to `NaN` or to an infinity is not a number of the
+export: `NaN` is not a value at all, and `1e400` is past the largest `f64`, so
+either one would spread through every statistic of the column while looking like
+a value the sheet gave. Anything else is not an export of the analysis program:
+the run stops and the message names the workbook, the sheet and the row. When
+there is no row to name, it names the workbook and the sheet. Guessing is not a
+fallback.
 
 ## What the workbook does not hold
 

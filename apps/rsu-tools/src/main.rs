@@ -14,6 +14,11 @@
 //! The read and the build run in a worker thread and answer through a channel;
 //! the window polls it at the start of a frame and keeps painting meanwhile.
 
+// A released window is a window, not a console: the subsystem hides the terminal
+// window Windows would otherwise put behind it. A debug build keeps the console,
+// so `eprintln!` stays readable on a developer's machine.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc;
@@ -44,6 +49,16 @@ fn main() -> eframe::Result {
             eprintln!(
                 "usage: rsu-tools [--data <DIR>] [--out <DIR>] [--build] [--wait] [--size <W>x<H>] [--dark]"
             );
+            // A released window has no console, so the reason a run did not
+            // start would be written where nobody reads it.
+            #[cfg(all(windows, not(debug_assertions)))]
+            rfd::MessageDialog::new()
+                .set_title("rsu-tools")
+                .set_level(rfd::MessageLevel::Error)
+                .set_description(format!(
+                    "{message}\n\nusage: rsu-tools [--data <DIR>] [--out <DIR>] [--build] [--wait] [--size <W>x<H>] [--dark]"
+                ))
+                .show();
             return Ok(());
         }
     };
@@ -401,11 +416,7 @@ impl eframe::App for App {
 /// The window has no line for a failure of the file manager in this version, so
 /// the reason goes to the error stream of the program.
 fn open(path: &Path) {
-    let spawned = Command::new("cmd")
-        .args(["/C", "start", ""])
-        .arg(path)
-        .spawn();
-    if let Err(error) = spawned {
+    if let Err(error) = opener(path) {
         eprintln!("rsu-tools: {}: {error}", path.display());
     }
 }
@@ -413,10 +424,48 @@ fn open(path: &Path) {
 /// Shows the folder of the written document in the file manager.
 fn reveal(path: &Path) {
     let folder = path.parent().unwrap_or(path);
-    let spawned = Command::new("explorer").arg(folder).spawn();
-    if let Err(error) = spawned {
+    if let Err(error) = revealer(folder) {
         eprintln!("rsu-tools: {}: {error}", folder.display());
     }
+}
+
+/// Hands a file to the program the system opens it with.
+#[cfg(windows)]
+fn opener(path: &Path) -> std::io::Result<std::process::Child> {
+    Command::new("cmd")
+        .args(["/C", "start", ""])
+        .arg(path)
+        .spawn()
+}
+
+/// Hands a file to the program the system opens it with.
+#[cfg(target_os = "macos")]
+fn opener(path: &Path) -> std::io::Result<std::process::Child> {
+    Command::new("open").arg(path).spawn()
+}
+
+/// Hands a file to the program the system opens it with.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn opener(path: &Path) -> std::io::Result<std::process::Child> {
+    Command::new("xdg-open").arg(path).spawn()
+}
+
+/// Shows a folder in the file manager of the system.
+#[cfg(windows)]
+fn revealer(folder: &Path) -> std::io::Result<std::process::Child> {
+    Command::new("explorer").arg(folder).spawn()
+}
+
+/// Shows a folder in the file manager of the system.
+#[cfg(target_os = "macos")]
+fn revealer(folder: &Path) -> std::io::Result<std::process::Child> {
+    Command::new("open").arg(folder).spawn()
+}
+
+/// Shows a folder in the file manager of the system.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn revealer(folder: &Path) -> std::io::Result<std::process::Child> {
+    Command::new("xdg-open").arg(folder).spawn()
 }
 
 #[cfg(test)]
@@ -427,6 +476,22 @@ mod tests {
 
     /// Holds for a type that may cross a thread boundary.
     fn crosses_a_thread<T: Send>() {}
+
+    /// A release build is a window, not a window with a console behind it: the
+    /// subsystem attribute is what keeps the terminal off the screen, and it is
+    /// absent for the debug build a developer reads `eprintln!` in.
+    #[test]
+    fn a_released_window_has_no_console_behind_it() {
+        let source = include_str!("main.rs");
+        assert!(
+            source.contains(r#"windows_subsystem = "windows""#),
+            "the window has no subsystem attribute"
+        );
+        assert!(
+            source.contains("not(debug_assertions)"),
+            "it hides the console of a debug build"
+        );
+    }
 
     #[test]
     fn the_window_opens_at_the_size_of_the_mockup() {

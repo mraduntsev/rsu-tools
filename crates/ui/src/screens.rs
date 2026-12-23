@@ -77,6 +77,8 @@ pub struct Shell {
     pub panels: bool,
     /// The command search of the title row.
     pub search: String,
+    /// Whether the window of the program's name is open.
+    pub about: bool,
     icons: Icons,
     drawing: Drawing,
     applied: Option<bool>,
@@ -95,6 +97,7 @@ impl Default for Shell {
             sections: Sections::all(),
             panels: true,
             search: String::new(),
+            about: false,
             icons: Icons::load(),
             drawing: Drawing::load(),
             applied: None,
@@ -141,7 +144,7 @@ impl Shell {
         egui::Panel::top("title")
             .exact_size(tokens.title_h)
             .frame(self.row_frame(&tokens))
-            .show(ui, |ui| self.title_row(ui, &tokens));
+            .show(ui, |ui| self.title_row(ui, &tokens, &mut action));
         egui::Panel::top("tabs")
             .exact_size(tokens.tabs_h)
             .frame(self.row_frame(&tokens))
@@ -163,6 +166,23 @@ impl Shell {
         egui::CentralPanel::default()
             .frame(self.page_frame(&tokens))
             .show(ui, |ui| self.centre(ui, &tokens, &mut action));
+        if self.about {
+            let mut open = self.about;
+            egui::Window::new(t("about.title"))
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .show(ui.ctx(), |ui| {
+                    ui.label(t("about.line"));
+                    ui.add_space(tokens.space_s);
+                    ui.label(
+                        RichText::new(view::version())
+                            .size(tokens.text_s)
+                            .color(tokens.muted),
+                    );
+                });
+            self.about = open;
+        }
         self.accepted(action)
     }
 
@@ -239,18 +259,91 @@ impl Shell {
     }
 
     /// The title row: the menu, the help button, the search, the document.
-    fn title_row(&mut self, ui: &mut Ui, tokens: &Tokens) {
+    ///
+    /// Every menu of the row performs the action it names; a row of labels that
+    /// answers nothing would be a promise the window does not keep. `Правка`
+    /// and `Отчёт` are not drawn for that reason: the window edits nothing and
+    /// the report is the one screen behind the tab.
+    fn title_row(&mut self, ui: &mut Ui, tokens: &Tokens, action: &mut Option<Action>) {
+        let folder = self.folder.clone();
+        let ready = self.prepared.is_some();
+        let built = self.run.is_some();
         ui.horizontal_centered(|ui| {
-            for key in [
-                "menu.file",
-                "menu.edit",
-                "menu.view",
-                "menu.report",
-                "menu.help",
-            ] {
-                ui.label(RichText::new(t(key)).size(tokens.text_s));
-                ui.add_space(tokens.space_m);
+            let mut theme = None;
+            let mut panels = None;
+            ui.menu_button(t("menu.file"), |ui| {
+                if ui.button(t("action.choose_short")).clicked() {
+                    *action = Some(Action::ChooseFolder);
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(folder.is_some(), egui::Button::new(t("action.refresh")))
+                    .clicked()
+                {
+                    if let Some(folder) = &folder {
+                        *action = Some(Action::Read(folder.clone()));
+                    }
+                    ui.close();
+                }
+                ui.separator();
+                if ui
+                    .add_enabled(ready, egui::Button::new(t("action.build")))
+                    .clicked()
+                {
+                    *action = Some(Action::Build);
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(built, egui::Button::new(t("action.open_report")))
+                    .clicked()
+                {
+                    *action = Some(Action::Open);
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(built, egui::Button::new(t("action.reveal")))
+                    .clicked()
+                {
+                    *action = Some(Action::Reveal);
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button(t("action.quit")).clicked() {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    ui.close();
+                }
+            });
+            ui.add_space(tokens.space_s);
+            ui.menu_button(t("menu.view"), |ui| {
+                if ui
+                    .add(egui::Button::new(t("action.theme")).selected(self.dark))
+                    .clicked()
+                {
+                    theme = Some(!self.dark);
+                    ui.close();
+                }
+                if ui
+                    .add(egui::Button::new(t("action.panels")).selected(self.panels))
+                    .clicked()
+                {
+                    panels = Some(!self.panels);
+                    ui.close();
+                }
+            });
+            ui.add_space(tokens.space_s);
+            ui.menu_button(t("menu.help"), |ui| {
+                if ui.button(t("about.title")).clicked() {
+                    self.about = true;
+                    ui.close();
+                }
+            });
+            if let Some(dark) = theme {
+                self.dark = dark;
             }
+            if let Some(panels) = panels {
+                self.panels = panels;
+            }
+            ui.add_space(tokens.space_m);
             self.mark(ui, tokens, "help", tokens.muted);
             ui.add_space(tokens.space_m);
             ui.add(
@@ -317,7 +410,6 @@ impl Shell {
     fn ribbon(&mut self, ui: &mut Ui, tokens: &Tokens, action: &mut Option<Action>) {
         let chosen = self.folder.is_some();
         let ready = self.prepared.is_some();
-        let built = self.run.is_some();
         ui.horizontal_top(|ui| {
             self.group(ui, tokens, t("ribbon.folder"), |ui| {
                 if self
@@ -341,12 +433,6 @@ impl Shell {
                     .clicked()
                 {
                     *action = Some(Action::Build);
-                }
-                if self
-                    .button(ui, tokens, t("action.open"), "open", built)
-                    .clicked()
-                {
-                    *action = Some(Action::Open);
                 }
             });
             self.separator(ui, tokens);
@@ -959,7 +1045,11 @@ fn ready(
             );
         });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.add_enabled(false, secondary_button(tokens, t("action.open")));
+            ui.label(
+                RichText::new(t("dock.not_built"))
+                    .size(tokens.text_s)
+                    .color(tokens.muted),
+            );
         });
     });
     ui.add_space(tokens.space_s);
@@ -1168,9 +1258,6 @@ fn built(
                     if secondary(ui, tokens, t("action.reveal")).clicked() {
                         *action = Some(Action::Reveal);
                     }
-                    if primary(ui, tokens, t("action.open")).clicked() {
-                        *action = Some(Action::Open);
-                    }
                 });
             });
         });
@@ -1315,19 +1402,16 @@ fn primary(ui: &mut Ui, tokens: &Tokens, text: &str) -> Response {
 
 /// A button next to the primary one.
 fn secondary(ui: &mut Ui, tokens: &Tokens, text: &str) -> Response {
-    ui.add(secondary_button(tokens, text))
-}
-
-/// A button next to the primary one, for a place that owns the response.
-fn secondary_button(tokens: &Tokens, text: &str) -> egui::Button<'static> {
-    egui::Button::new(
-        RichText::new(text.to_string())
-            .size(tokens.text_s)
-            .color(tokens.text),
+    ui.add(
+        egui::Button::new(
+            RichText::new(text.to_string())
+                .size(tokens.text_s)
+                .color(tokens.text),
+        )
+        .fill(tokens.surface)
+        .corner_radius(tokens.radius)
+        .min_size(Vec2::new(tokens.control_w, tokens.control_h)),
     )
-    .fill(tokens.surface)
-    .corner_radius(tokens.radius)
-    .min_size(Vec2::new(tokens.control_w, tokens.control_h))
 }
 
 /// Finds decimal literals in a source text.
@@ -1414,6 +1498,19 @@ mod tests {
     fn a_planted_literal_is_found() {
         let found = decimal_literals("ui.add_space(12.0);");
         assert_eq!(found, vec!["12.0".to_string()]);
+    }
+
+    /// One act, one button: the step bar opens the document and the menu does,
+    /// and no third place does. Three buttons for one file is what the first
+    /// build of the screen had.
+    #[test]
+    fn the_document_is_opened_from_the_step_bar_and_the_menu() {
+        let production = code_only(include_str!("screens.rs"));
+        let openings = production.matches("Action::Open").count();
+        assert_eq!(
+            openings, 2,
+            "the production code opens the document {openings} times"
+        );
     }
 
     #[test]

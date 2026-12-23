@@ -789,3 +789,49 @@ fn the_writer_answers_with_the_number_of_tables_the_package_carries() {
     assert!(tables > 0, "a document of no tables");
     assert_eq!(tables, body.matches("<w:tbl>").count());
 }
+
+/// The text of every paragraph of the body, one line per paragraph, in the
+/// order a reader meets them.
+///
+/// A snapshot of this text changes when a heading, a sentence, a number or the
+/// order of the sections changes, and it holds no XML that a reader cannot read.
+fn paragraphs(xml: &str) -> String {
+    let mut lines = Vec::new();
+    for chunk in xml.split("<w:p>").skip(1) {
+        let Some((paragraph, _)) = chunk.split_once("</w:p>") else {
+            continue;
+        };
+        let text = runs(paragraph).join("");
+        if !text.is_empty() {
+            lines.push(text);
+        }
+    }
+    lines.join("\n")
+}
+
+#[test]
+fn the_text_of_the_document_matches_its_snapshot() {
+    let path = document("snapshot");
+    let body = part(&path, "word/document.xml");
+    insta::assert_snapshot!(paragraphs(&body));
+}
+
+#[test]
+fn the_text_of_a_document_of_one_file_matches_its_snapshot() {
+    let rows = rows();
+    let references: Vec<&ForceRecord> = rows[0..3].iter().collect();
+    let analysis = analyse(references.iter().copied()).expect("three rows");
+    let books = [book("РЎ3_Р 3-2-1.xlsx", &references)];
+    let target = folder("snapshot-one-file").join(format!("{DEFAULT_TITLE}.docx"));
+    let report = Report {
+        books: &books,
+        rows: &references,
+        analysis: &analysis,
+        title: DEFAULT_TITLE,
+        generated: "21.12.2026 10:00",
+        sections: &Sections::all(),
+    };
+    report.write(&target).expect("a document");
+    let body = part(&target, "word/document.xml");
+    insta::assert_snapshot!(paragraphs(&body));
+}

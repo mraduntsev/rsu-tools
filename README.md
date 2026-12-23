@@ -27,6 +27,30 @@ product.
 The workbook split by marks (`.xlsx`) is not built in this version: the report
 is the only output.
 
+## The window
+
+Before a folder is chosen. What will be read from the workbooks is shown here.
+
+![The window before a folder is chosen](docs/screenshots/window-empty.png)
+
+The composition of the report and the requisites of the document. The peak of the
+axial force stands first: it is the number a designer checks before the others.
+
+![The composition of the report and its requisites](docs/screenshots/window-report.png)
+
+The report is built: the name of the file, what it holds, and the buttons
+`Открыть` (open) and `Показать в папке` (show in the folder). The same screen in
+the dark theme, which the `Тема` (theme) button of the `Вид` (view) group turns
+on.
+
+| Light theme | Dark theme |
+|---|---|
+| ![The report is built](docs/screenshots/window-built.png) | ![The report is built, dark theme](docs/screenshots/window-built-dark.png) |
+
+All six pictures, three states in two themes, are in `docs/screenshots/`:
+`window-empty.png`, `window-report.png`, `window-built.png`, and the same names
+with `-dark`.
+
 ## Build and run
 
 ```bash

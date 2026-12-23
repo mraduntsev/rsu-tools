@@ -18,6 +18,27 @@
 
 本版本没有按标记拆分工作簿（`.xlsx`）：报告是唯一的输出。
 
+## 窗口
+
+选择文件夹之前的窗口。这里也显示将从工作簿中读取什么。
+
+![选择文件夹之前的窗口](docs/screenshots/window-empty.png)
+
+报告组成与文档信息。轴力峰值排在最前：这是设计人员最先核对的数值。
+
+![报告组成与文档信息](docs/screenshots/window-report.png)
+
+报告已生成：文件名、其中包含的内容，以及「打开」和「在文件夹中显示」按钮。同一界面的
+深色主题，由「视图」组中的「主题」按钮开启（界面文字为俄文，按钮依次为
+`Открыть`、`Показать в папке`、`Вид`、`Тема`）。
+
+| 浅色主题 | 深色主题 |
+|---|---|
+| ![已生成报告](docs/screenshots/window-built.png) | ![已生成报告，深色主题](docs/screenshots/window-built-dark.png) |
+
+全部六张截图，三个状态、两种主题，都放在 `docs/screenshots/` 中：`window-empty.png`、
+`window-report.png`、`window-built.png`，以及同名加 `-dark` 的版本。
+
 ## 构建与运行
 
 ```bash

@@ -371,7 +371,7 @@ impl Shell {
         });
     }
 
-    /// The document as the title row names it: `Отчёт по РСУ — example`.
+    /// The document as the title row names it: `Отчёт по РСУ — пример`.
     fn document_title(&self) -> String {
         match &self.folder {
             Some(folder) => {

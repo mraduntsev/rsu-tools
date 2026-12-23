@@ -29,6 +29,7 @@ pub const RATIO_DIGITS: usize = 2;
 ///
 /// The window is a different reader from the document: it answers "how much of
 /// the conclusion hangs on one row", and two digits are enough for that
+/// comparison. A
 /// screen that writes its own number of digits is a defect, so the value lives
 /// here with the rest of the precision.
 pub const SCREEN_DIGITS: usize = 2;
@@ -62,7 +63,7 @@ pub fn format_share(share: f64) -> String {
 /// reader who is not looking for the sign. A change of zero is written `+0,0 %`
 /// rather than `0,0 %` for the same reason — the sign says that the column is a
 /// difference and that this file is the base. The original tool writes the same
-/// (`the original tool`, `pct`: `%+.1f`).
+/// (`pct` in the original tool: `%+.1f`).
 pub fn format_delta(change: f64) -> String {
     let text = format_share(change);
     if text.starts_with(|character: char| character.is_ascii_digit()) {

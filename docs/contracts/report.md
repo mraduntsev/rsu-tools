@@ -29,9 +29,8 @@ The document is a title block, then one block per file, then the comparison of
 the set. A block of a file answers about that file: the run reads several
 workbooks, and an extreme of the set is not an extreme of any one of them. The
 reference tool writes the same shape — `md_head` and the sections of every
-dataset in turn, then one comparison (`the original tool`,
-`build_markdown`) — and the document of the reference set is
-`.artifacts/ex/example/Экстремумы_РСУ.md`.
+dataset in turn, then one comparison (`build_markdown`) — and the document of
+the reference set is `Экстремумы_РСУ.md`.
 
 A block of a file is its heading `Файл: <name>.xlsx` and four lines: sheet,
 rows, elements with the range of their numbers, and the forces it carries with

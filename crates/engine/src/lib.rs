@@ -1,7 +1,8 @@
 //! The whole run: read the folder, analyse the rows, write the document.
 //!
 //! This crate is the only one that knows the order of a run, and the window and
-//! the command line both call it: neither holds a step of its own
+//! the command line both call it: neither holds a step of its own.
+//! A path comes from `rsu-config`, a number
 //! from `rsu-core`, an answer from `rsu-extremes`, a document from `rsu-report`.
 //!
 //! A run has two halves. [`prepare`] reads the workbooks and answers what the
@@ -60,7 +61,8 @@ pub struct Run {
 /// it.
 ///
 /// The window leads with this row because a conclusion that hangs on one row is
-/// a different conclusion from one the model confirms
+/// a different conclusion from one the model confirms, and the distance to
+/// the second element is what tells
 /// the two apart.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Peak {

@@ -58,13 +58,6 @@ apps/rsu-tools      窗口
 apps/rsu-tools-cli  命令行
 ```
 
-## 开发
-
-```bash
-```
-
-门禁拒绝脏工作树，并写出 `target/gate/<commit>.json`。第一次修改前先读
-
 ## 许可证
 
 MIT，见 `LICENSE`。

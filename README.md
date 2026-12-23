@@ -67,13 +67,6 @@ apps/rsu-tools      the window
 apps/rsu-tools-cli  the headless front
 ```
 
-## Development
-
-```bash
-```
-
-The gate refuses a dirty tree and writes `target/gate/<commit>.json`. Read
-
 ## Licence
 
 MIT. See `LICENSE`.

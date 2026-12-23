@@ -137,6 +137,7 @@ impl Loading {
 /// the count over the whole set would name the elements with the most rows, not
 /// the elements that carry the load. The original tool wrote the same claim and
 /// counted every row; this port counts the window the claim names
+/// and not the whole set.
 fn count_donors(records: &[&ForceRecord], scored: &[Loaded]) -> Vec<Donor> {
     let mut counts: Vec<(u32, usize)> = Vec::new();
     for loaded in scored.iter().take(DONOR_WINDOW) {

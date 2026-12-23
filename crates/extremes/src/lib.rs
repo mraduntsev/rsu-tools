@@ -5,7 +5,7 @@
 //! holds no formatting: a number leaves the tool through `rsu-core`.
 //!
 //! The rules are the rules of the original tool
-//! (`the original tool`): the row of an extreme is the
+//! (the original tool): the row of an extreme is the
 //! first by `НС`, `КРТ`, `Г`, `СТ`, so two runs over the same workbooks name the
 //! same row; a tie and a zero are counted within [`TOLERANCE`]; the deviation is
 //! the population one; a percentile interpolates between neighbours.
@@ -32,7 +32,7 @@ pub use statistics::Statistics;
 ///
 /// A tie and a zero are counted with it: the export writes decimal numbers, and
 /// `1056.1` written twice is one force, not two. Taken from the original tool
-/// (`TOL = 1e-6`, `the original tool`).
+/// (`TOL = 1e-6` in the original tool).
 pub const TOLERANCE: f64 = 1e-6;
 
 /// The distance between the smallest and the largest value of a set.

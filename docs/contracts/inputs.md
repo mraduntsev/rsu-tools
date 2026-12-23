@@ -80,6 +80,7 @@ fallback.
 
 A mark, a section, a profile, a storey, a node number, coordinates. The export
 of the governing combinations is by element, and so is every table of the
+document. A name of a mark in a report,
 in a screen or in a test is a fact about nothing.
 
 ## Not an input of this version
@@ -92,9 +93,8 @@ in a screen or in a test is a fact about nothing.
 | `vysotnye_otmetki.txt` | `rsu-split` | no storeys |
 | `силы_с_жесткостью.csv` | `rsu-xlsx` | the workbooks are the whole input |
 
-the original tool did. `rsu-config` holds no path of a file this version does
-not read: the names of the split tab and of the marks table left with `U02`,
-and `W13` took the last two of them, which no caller had asked for.
+`rsu-config` holds no path of a file this version does not read: the names of
+the split tab and of the marks table are gone, and no caller has asked for them.
 
 ## What is not an input
 

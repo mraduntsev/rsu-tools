@@ -65,13 +65,6 @@ apps/rsu-tools      окно
 apps/rsu-tools-cli  командная строка
 ```
 
-## Разработка
-
-```bash
-```
-
-Гейт отказывает грязному дереву и пишет `target/gate/<commit>.json`. Перед первой
-
 ## Лицензия
 
 MIT. См. `LICENSE`.

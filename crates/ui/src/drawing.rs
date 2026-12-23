@@ -2,6 +2,7 @@
 //! and one document.
 //!
 //! It says what the program does before the first word of the invitation is
+//! read. The geometry is `docs/design/icons/illustration.json`,
 //! drawn in the same document as the icons and committed here for the same
 //! reason: the window and the mockup take the numbers from one file. The file
 //! names the role of every stroke rather than its colour, because a screen may

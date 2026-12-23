@@ -24,7 +24,7 @@ use crate::{Book, PRODUCT, PURPOSE, Report, Section};
 /// document that named the largest `N` of five files under the heading of one
 /// file would answer about the model while claiming to answer about the file.
 /// The reference tool writes one block per dataset for the same reason
-/// (`the original tool`, `build_markdown`: `md_head` and
+/// (`build_markdown` of the original tool: `md_head` and
 /// the sections of every dataset in turn). The files table and the comparison
 /// are about the set, and they are written once.
 pub(crate) fn body(report: &Report<'_>) -> Body {
@@ -263,7 +263,7 @@ fn governing(body: &mut Body, analysis: &Analysis, rows: &[&ForceRecord]) {
 ///
 /// A peak of `N` comes from a row where the other five forces have their own
 /// values, and a section is checked against those, not against the peak alone
-/// (`the original tool`, `md_by_force`: «Смежные усилия
+/// (`md_by_force` of the original tool: «Смежные усилия
 /// в этих строках»).
 fn adjacent(body: &mut Body, low: Option<&ForceRecord>, high: Option<&ForceRecord>) {
     body.paragraph("Смежные усилия в этих строках:");

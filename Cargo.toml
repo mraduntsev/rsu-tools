@@ -1,5 +1,6 @@
 [workspace]
 resolver = "3"
+members = ["crates/*", "apps/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -29,7 +30,6 @@ jiff = "1.1"
 proptest = "1"
 rfd = "0.18"
 rust_xlsxwriter = "0.106"
-sha2 = "0.10"
 zip = { version = "9.10", default-features = false, features = ["deflate"] }
 
 [workspace.lints.rust]

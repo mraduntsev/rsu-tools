@@ -1,6 +1,7 @@
 //! The icon set: the geometry of `docs/design/icons/icons.json`, drawn by the
 //! window.
 //!
+//! One set, drawn on a 24 pt grid with a 2 pt stroke. The
 //! file is committed and read here with `include_str!`, so the picture in the
 //! window and the picture in the mockup come from the same numbers: a reference
 //! into `.artifacts/` would be a picture nobody can rebuild.

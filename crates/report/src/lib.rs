@@ -1,6 +1,7 @@
 //! The report document: the eight sections of one run, written as a `.docx`.
 //!
-//! 2026-12-21). Its contents are the contract of `docs/contracts/report.md`;
+//! The document is the product of this version. Its contents are the contract
+//! of `docs/contracts/report.md`;
 //! the numbers come from `rsu-extremes` and are formatted by `rsu-core`, so a
 //! section names a value and never computes its text.
 //!

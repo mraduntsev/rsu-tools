@@ -34,7 +34,8 @@ window. The window calls the same engine crate; it holds no logic of its own.
   absent from all three blocks rather than shown as zero.
 - A path that does not exist is an error with the path in the message, not a
   run over an empty folder.
-- There is no `split`: this version builds one file, the report
+- There is no `split`: this version builds one file, the report,
+  and nothing else.
 
 ## Automation interface
 

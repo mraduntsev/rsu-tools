@@ -76,6 +76,7 @@ impl Section {
     /// Whether the section is written whatever the caller asked for.
     ///
     /// A report that does not say what it read, which value governs and how the
+    /// column is spread is not a report, so those three
     /// cannot be turned off; the others answer a narrower question and a reader
     /// may leave them out.
     pub fn always(self) -> bool {

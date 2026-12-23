@@ -1,8 +1,10 @@
 //! Desktop window of rsu-tools.
 //!
+//! The window draws the shell and answers with an
 //! [`rsu_ui::screens::Action`]; this file is the only place that performs one:
 //! it asks the system for a folder, calls `rsu_engine` and puts the answer back
 //! into the shell. No step of a run lives here — `prepare` and `write` are the
+//! engine's.
 //!
 //! The window opens at 1400 × 900, the size of the mockup, and may be narrowed
 //! to 880 × 560. Development arguments exist for the screenshots of the report:

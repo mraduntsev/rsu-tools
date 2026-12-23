@@ -5,6 +5,7 @@
 //! table of the document follows one order.
 //!
 //! The model holds no node, no bar, no mark and no storey: the export of the
+//! governing combinations is by element.
 
 /// One of the six forces of the export, in the order of its columns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

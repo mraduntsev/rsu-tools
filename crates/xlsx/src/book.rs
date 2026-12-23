@@ -186,10 +186,6 @@ pub fn read_workbook(path: &Path) -> Result<Workbook, Error> {
         return Err(header_error(path, &sheet, &range, &names));
     };
     let extra = extra_columns(&range, &header, &names);
-    // The rows of a range are counted from its own first row, which is not the
-    // first row of the sheet when the sheet begins with empty rows. A refusal
-    // names the row the spreadsheet shows, so the start of the range is added.
-    let first = range.start().map_or(0, |(row, _)| row as usize);
     let mut records = Vec::new();
     let mut elements = BTreeSet::new();
     for (offset, row) in range.rows().enumerate().skip(header.line + 1) {
@@ -199,7 +195,7 @@ pub fn read_workbook(path: &Path) -> Result<Workbook, Error> {
         let cell = Cell {
             path,
             sheet: &sheet,
-            line: first + offset + 1,
+            line: sheet_row(&range, offset),
         };
         let mut forces = Forces::default();
         for (force, position) in Force::ALL.into_iter().zip(header.forces) {
@@ -446,6 +442,16 @@ impl Cell<'_> {
     }
 }
 
+/// The row of the sheet for a row at `offset` of a range.
+///
+/// The rows of a range are counted from its own first row, which is not the
+/// first row of the sheet when the sheet begins with empty rows. A refusal
+/// names the row the spreadsheet shows, so the start of the range is added.
+fn sheet_row(range: &Range<Data>, offset: usize) -> usize {
+    let first = range.start().map_or(0, |(row, _)| row as usize);
+    first + offset + 1
+}
+
 /// The cell of a column, or an empty cell when the row is shorter.
 fn cell_at(row: &[Data], position: usize) -> &Data {
     row.get(position).unwrap_or(&EMPTY)
@@ -490,4 +496,91 @@ fn is_workbook(path: &Path) -> bool {
         && path
             .extension()
             .is_some_and(|extension| extension.eq_ignore_ascii_case("xlsx"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use calamine::{Data, Range};
+    use proptest::prelude::*;
+
+    use super::{Cell, by_number, sheet_row};
+    use crate::error::{Error, Wanted};
+
+    #[derive(Debug)]
+    enum Bad {
+        Text(String),
+        Float(f64),
+    }
+
+    fn a_non_finite_number() -> impl Strategy<Value = Bad> {
+        let text = (
+            "[ \t]{0,3}",
+            prop_oneof![
+                Just("NaN"),
+                Just("nan"),
+                Just("inf"),
+                Just("-inf"),
+                Just("infinity"),
+                Just("1e400"),
+                Just("-1e400"),
+            ],
+            "[ \t]{0,3}",
+        )
+            .prop_map(|(before, token, after)| Bad::Text(format!("{before}{token}{after}")));
+        let float = prop_oneof![Just(f64::NAN), Just(f64::INFINITY), Just(f64::NEG_INFINITY)]
+            .prop_map(Bad::Float);
+        prop_oneof![text, float]
+    }
+
+    proptest! {
+        /// A name with the same prefix is ordered by the number in it, so
+        /// `book2` comes before `book10` and not after it.
+        #[test]
+        fn a_smaller_number_comes_before_a_larger_one_in_a_name(
+            prefix in "[A-Za-z_]{0,8}",
+            left in 0u32..1_000_000,
+            right in 0u32..1_000_000,
+        ) {
+            let one = by_number(Path::new(&format!("{prefix}{left}.xlsx")));
+            let two = by_number(Path::new(&format!("{prefix}{right}.xlsx")));
+            prop_assert_eq!(one.cmp(&two), left.cmp(&right));
+        }
+
+        /// A cell that names a non-finite number, as text or as a float, is
+        /// refused with the row, the column and the value the cell holds.
+        #[test]
+        fn a_non_finite_number_is_refused_with_the_cell(bad in a_non_finite_number()) {
+            let cell = Cell {
+                path: Path::new("книга.xlsx"),
+                sheet: "Стержни",
+                line: 7,
+            };
+            let (value, found) = match &bad {
+                Bad::Text(text) => (Data::String(text.clone()), text.clone()),
+                Bad::Float(value) => (Data::Float(*value), value.to_string()),
+            };
+            match cell.number(&[value], 0, "N, т") {
+                Err(Error::Row(refusal)) => {
+                    prop_assert_eq!(refusal.row, 7);
+                    prop_assert_eq!(refusal.column, "N, т");
+                    prop_assert_eq!(refusal.found, found);
+                    prop_assert_eq!(refusal.wanted, Wanted::Number);
+                }
+                other => prop_assert!(false, "expected a refusal of the cell, got {other:?}"),
+            }
+        }
+
+        /// A refusal names the row the spreadsheet shows, counting the rows
+        /// above the range that holds the sheet.
+        #[test]
+        fn a_refusal_row_is_counted_from_the_first_row_of_the_sheet(
+            first in 0u32..100_000,
+            offset in 0usize..1_000,
+        ) {
+            let range: Range<Data> = Range::new((first, 0), (first.saturating_add(10), 1));
+            prop_assert_eq!(sheet_row(&range, offset), first as usize + offset + 1);
+        }
+    }
 }

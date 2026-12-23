@@ -11,6 +11,7 @@ rsu-model = { workspace = true }
 calamine = { workspace = true }
 
 [dev-dependencies]
+proptest = { workspace = true }
 rust_xlsxwriter = { workspace = true }
 
 [lints]

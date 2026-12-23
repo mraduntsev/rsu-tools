@@ -486,6 +486,8 @@ fn check_title(title: &str) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::check_title;
 
     /// One row of the model, with `N` and nothing else.
@@ -573,6 +575,45 @@ mod tests {
     fn a_title_that_would_write_outside_the_folder_is_refused() {
         for title in ["../чужой", "a\\b", "a/b", "", "  ", "отчёт.", "отчёт "] {
             assert!(check_title(title).is_err(), "{title:?} was accepted");
+        }
+    }
+
+    proptest! {
+        /// When the analysis names a row the slice does not hold, the peak is a
+        /// refusal with that row and the length of the slice, not an empty answer.
+        #[test]
+        fn a_peak_that_names_a_missing_row_is_refused(
+            values in prop::collection::vec(-1_000_000i32..=1_000_000, 1..=8),
+            fraction in 0u8..=100,
+        ) {
+            let rows: Vec<rsu_model::ForceRecord> = values
+                .iter()
+                .enumerate()
+                .map(|(index, value)| row(index as u32 + 1, f64::from(*value) / 100.0))
+                .collect();
+            let references: Vec<&rsu_model::ForceRecord> = rows.iter().collect();
+            let analysis = rsu_extremes::analyse(references.iter().copied()).expect("rows");
+            let largest = analysis
+                .extremes()
+                .iter()
+                .fold(None, |best: Option<&rsu_extremes::Extreme>, candidate| {
+                    match best {
+                        Some(best) if best.value.abs() >= candidate.value.abs() => Some(best),
+                        _ => Some(candidate),
+                    }
+                })
+                .expect("an extreme");
+            let keep = largest.row * usize::from(fraction) / 100;
+            let error = super::peak(&[], &references[..keep], &analysis)
+                .expect_err("a peak without its row");
+            match error {
+                super::Error::Missing { force, row, rows } => {
+                    prop_assert_eq!(force, largest.force);
+                    prop_assert_eq!(row, largest.row);
+                    prop_assert_eq!(rows, keep);
+                }
+                other => prop_assert!(false, "expected Missing, got {other:?}"),
+            }
         }
     }
 }

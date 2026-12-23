@@ -14,6 +14,7 @@ jiff = { workspace = true }
 zip = { workspace = true }
 
 [dev-dependencies]
+proptest = { workspace = true }
 zip = { workspace = true }
 
 [lints]

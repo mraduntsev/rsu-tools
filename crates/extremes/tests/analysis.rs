@@ -3,6 +3,7 @@
 //! Every set here is built by the test: no workbook is read, so the numbers are
 //! chosen to be checkable by hand.
 
+use proptest::prelude::*;
 use rsu_extremes::{Error, Kind, analyse};
 use rsu_model::{Force, ForceRecord, Forces};
 
@@ -272,4 +273,37 @@ fn a_named_group_survives_next_to_an_empty_group() {
         Some((3.0, 3.0)),
         "the row without a group does not widen the named one"
     );
+}
+
+proptest! {
+    /// The margin goes from the extreme to the second in the direction of the
+    /// extreme, so it is never negative; a second element on the other side of
+    /// zero has no share.
+    #[test]
+    fn the_margin_is_the_distance_in_the_direction_of_the_extreme(
+        first in -1_000_000i64..=1_000_000i64,
+        second in -1_000_000i64..=1_000_000i64,
+    ) {
+        let a = first as f64 / 100.0;
+        let b = second as f64 / 100.0;
+        let rows = [row(1, 1, a), row(2, 1, b)];
+        let analysis = analyse(&rows).expect("two rows");
+        let hi = a.max(b);
+        let lo = a.min(b);
+        let max = analysis.held(Force::N, Kind::Max).expect("a maximum");
+        let min = analysis.held(Force::N, Kind::Min).expect("a minimum");
+        prop_assert_eq!(max.value, hi);
+        prop_assert_eq!(max.margin(), Some(hi - lo));
+        prop_assert!(max.margin().expect("a margin") >= 0.0);
+        prop_assert_eq!(min.value, lo);
+        prop_assert_eq!(min.margin(), Some(hi - lo));
+        prop_assert!(min.margin().expect("a margin") >= 0.0);
+        let opposite = (hi > 0.0 && lo < 0.0) || (hi < 0.0 && lo > 0.0);
+        if opposite {
+            prop_assert_eq!(max.share(), None);
+            prop_assert_eq!(max.margin_share(), None);
+            prop_assert_eq!(min.share(), None);
+            prop_assert_eq!(min.margin_share(), None);
+        }
+    }
 }

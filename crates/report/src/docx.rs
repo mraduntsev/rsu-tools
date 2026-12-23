@@ -474,6 +474,8 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
 
+    use proptest::prelude::*;
+
     use crate::PRODUCT;
 
     use super::{Body, save};
@@ -507,5 +509,53 @@ mod tests {
             b"the old document",
             "a failed write changed the document"
         );
+    }
+
+    proptest! {
+        /// Every text of a cell reaches the XML with no character XML forbids,
+        /// and with one `<w:br/>` for each line break of the cell.
+        #[test]
+        fn run_text_keeps_xml_valid_and_turns_each_line_feed_into_a_break(
+            characters in prop::collection::vec(
+                prop_oneof![
+                    any::<char>(),
+                    Just('\u{0}'),
+                    Just('\u{7}'),
+                    Just('\u{b}'),
+                    Just('\u{1b}'),
+                    Just('\u{fffe}'),
+                    Just('\u{ffff}'),
+                    Just('\n'),
+                    Just('\r'),
+                    Just('&'),
+                    Just('<'),
+                    Just('>'),
+                    Just('"'),
+                ],
+                0..40,
+            )
+        ) {
+            let text: String = characters.into_iter().collect();
+            let content = super::run_text(&text);
+            prop_assert!(
+                !content.chars().any(super::forbidden),
+                "XML forbids a character of {content:?}"
+            );
+            let mut breaks = 0usize;
+            let mut chars = text.chars().peekable();
+            while let Some(character) = chars.next() {
+                match character {
+                    '\r' => {
+                        breaks += 1;
+                        if chars.peek() == Some(&'\n') {
+                            chars.next();
+                        }
+                    }
+                    '\n' => breaks += 1,
+                    _ => {}
+                }
+            }
+            prop_assert_eq!(content.matches("<w:br/>").count(), breaks);
+        }
     }
 }

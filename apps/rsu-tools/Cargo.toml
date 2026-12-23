@@ -16,6 +16,7 @@ screenshot = ["eframe/__screenshot"]
 eframe = { workspace = true }
 egui = { workspace = true }
 rfd = { workspace = true }
+winit = { workspace = true }
 rsu-engine = { workspace = true }
 rsu-ui = { workspace = true }
 
